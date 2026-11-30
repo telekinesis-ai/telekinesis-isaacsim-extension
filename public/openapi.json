@@ -7445,7 +7445,7 @@
           "simulation"
         ],
         "summary": "Set Simulation Speed",
-        "description": "Change run-loop, player or renderer settings, the timeline rate, the physics\nstep rate or viewport rendering; fields left out are not touched.\n\nApplication settings last until Isaac Sim closes, and those under\n``/persistent/`` survive a restart. The timeline rate and physics step rate are\nauthored on the open stage and not saved; physics steps apply on the next play.\nReturns the state as the GET does; ``measure=false`` returns it at once,\nwithout the measured speed. 422 for a setting path outside the allowed ones;\n409 for a stage change with no stage open, or for ``viewport_updates`` with no\nactive viewport.",
+        "description": "Change run-loop, player or renderer settings, the frame rate, the timeline\nrate, the physics step rate or viewport rendering; fields left out are not touched.\n\n``frames_per_second`` sets every clock that paces a frame (run-loop rate limit,\ntimeline rate, physics minimum frame rate, loop runner step) to that rate, so\nthe simulation runs in real time while Isaac Sim reaches it.\n``time_codes_per_second`` then sets the timeline rate alone: below the frame\nrate the simulation runs faster than real time, above it slower. Application\nsettings last until Isaac Sim closes, and those under ``/persistent/`` survive a\nrestart. The timeline rate and physics step rate are authored on the open stage\nand not saved; physics steps apply on the next play.\nReturns the state as the GET does; ``measure=false`` returns it at once,\nwithout the measured speed. 422 for a setting path outside the allowed ones;\n409 for a stage change with no stage open, or for ``viewport_updates`` with no\nactive viewport.",
         "operationId": "set_simulation_speed_simulation_speed_put",
         "parameters": [
           {
@@ -10661,6 +10661,18 @@
             ],
             "title": "Time Codes Per Second"
           },
+          "frames_per_second": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Frames Per Second"
+          },
           "physics_steps_per_second": {
             "anyOf": [
               {
@@ -10687,7 +10699,7 @@
         },
         "type": "object",
         "title": "SimulationSpeedRequest",
-        "description": "What to change about how fast the simulation runs; a field left ``None`` is not touched.\n\n``settings`` maps application setting paths to values. Only paths under\n``/app/runLoops/``, ``/app/player/``, ``/app/renderer/``, ``/app/vsync``,\n``/app/asyncRendering``, ``/app/omni.usd/asyncHandshake``,\n``/omni/replicator/asyncRendering``, ``/exts/isaacsim.core.throttling/``,\n``/rtx/rendermode`` and ``/persistent/simulation/`` are accepted."
+        "description": "What to change about how fast the simulation runs; a field left ``None`` is not touched.\n\n``settings`` maps application setting paths to values. Only paths under\n``/app/runLoops/``, ``/app/player/``, ``/app/renderer/``, ``/app/vsync``,\n``/app/asyncRendering``, ``/app/omni.usd/asyncHandshake``,\n``/omni/replicator/asyncRendering``, ``/exts/isaacsim.core.throttling/``,\n``/rtx/rendermode`` and ``/persistent/simulation/`` are accepted.\n\n``frames_per_second`` runs the application at most that many frames per second\nof wall clock, each frame advancing the simulation by one over that many\nseconds, so the simulation runs in real time while Isaac Sim keeps up. With\n``physics_steps_per_second`` a multiple of it, each frame takes that many\nphysics steps over the frame rate. ``time_codes_per_second`` sets the\ntimeline's rate alone, after ``frames_per_second``: each frame advances the\nsimulation by one over it, so a rate below the frame rate runs faster than\nreal time and one above it slower."
       },
       "SolverIterationCountRequest": {
         "properties": {

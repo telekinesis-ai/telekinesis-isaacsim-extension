@@ -941,19 +941,28 @@ async def set_simulation_speed(
     measure: bool = True,
     simulation_service=Depends(get_simulation_service),
 ):
-    """Change run-loop, player or renderer settings, the timeline rate, the physics
-    step rate or viewport rendering; fields left out are not touched.
+    """Change run-loop, player or renderer settings, the frame rate, the timeline
+    rate, the physics step rate or viewport rendering; fields left out are not touched.
 
-    Application settings last until Isaac Sim closes, and those under
-    ``/persistent/`` survive a restart. The timeline rate and physics step rate are
-    authored on the open stage and not saved; physics steps apply on the next play.
+    ``frames_per_second`` sets every clock that paces a frame (run-loop rate limit,
+    timeline rate, physics minimum frame rate, loop runner step) to that rate, so
+    the simulation runs in real time while Isaac Sim reaches it.
+    ``time_codes_per_second`` then sets the timeline rate alone: below the frame
+    rate the simulation runs faster than real time, above it slower. Application
+    settings last until Isaac Sim closes, and those under ``/persistent/`` survive a
+    restart. The timeline rate and physics step rate are authored on the open stage
+    and not saved; physics steps apply on the next play.
     Returns the state as the GET does; ``measure=false`` returns it at once,
     without the measured speed. 422 for a setting path outside the allowed ones;
     409 for a stage change with no stage open, or for ``viewport_updates`` with no
     active viewport.
     """
     await simulation_service.set_simulation_speed(
-        req.settings, req.time_codes_per_second, req.physics_steps_per_second, req.viewport_updates
+        settings=req.settings,
+        time_codes_per_second=req.time_codes_per_second,
+        frames_per_second=req.frames_per_second,
+        physics_steps_per_second=req.physics_steps_per_second,
+        viewport_updates=req.viewport_updates,
     )
     return await simulation_service.simulation_speed(measure=measure)
 
