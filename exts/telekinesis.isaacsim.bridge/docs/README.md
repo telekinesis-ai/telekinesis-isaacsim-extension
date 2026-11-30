@@ -215,7 +215,7 @@ A pose marks where a robot's tool should go. It is shown as a ghost: a see-throu
 that you place in the stage, for example around an object to pick, and that stores the robot's
 joint positions for it. A program then reads the poses and moves the robot to them. The
 robot's inverse kinematics is solved by the **Telekinesis Isaac Sim Server**, which must be
-running at `http://127.0.0.1:8770`.
+running at `http://127.0.0.1:6000`.
 
 1. **Connect to the server.** Open **Telekinesis Isaac Sim Bridge ▸ Telekinesis Isaac Sim Server**
    in the menu bar. The light is red until you press **Connect**, then green when the server
@@ -230,27 +230,153 @@ running at `http://127.0.0.1:8770`.
    Isaac Sim Bridge ▸ Add Pose ▸ From Tool**. The robot needs a tool attached with Add Tool. A
    ghost of the whole tool appears where the tool stands, as `<tool>_Pose` in a `poses` Xform
    beside the robot, and is selected. It is blue (`#41d1ff`, as the Add Tool preview) when the
-   robot can reach it and red when it cannot.
+   robot can reach it and red when it cannot. The pose is a pose of the robot's `tool_base` TCP,
+   the tool's base, which Add Tool places hidden under the default TCP (From Tool places it first
+   for a tool a program attached). A Synapse robot's `attach_tool(tool, transform=...)` adds a
+   `tool_base` TCP at the mount it is given, so with `robot.active_tcp = "tool_base"` a taught
+   pose puts the tool where it was taught; a tool that sits differently on the real flange is
+   corrected by the `transform` passed to `attach_tool`, not by teaching again.
+
+   To teach a pose by joint positions instead, choose **Add Pose ▸ From Joint Positions**. A
+   window opens with a slider and a value field per joint (degrees, or metres for a prismatic
+   joint), starting at the robot's current joints; a typed value outside the joint limits is
+   clamped to the nearest limit. Changing a joint draws the robot and its tool see-through at
+   those joints. The joints and **Add** stay locked, with a notice saying how to connect, while
+   the Telekinesis Isaac Sim Server cannot be reached, and unlock once **Connect** reaches it.
+   **Add** creates a pose at the default TCP for those joints and stores them as its solution,
+   whichever prim the window was opened on, so a change to the tool or a TCP never solves it
+   again: run it with the stored `joint_positions`, as a joint move.
+   Its ghost is the whole robot at those joints together with its tool, named `<tool>_Pose`, or
+   `<robot>_Pose` for a robot without a tool. The new pose is hidden (its eye icon off) unless
+   **Pose Visible After Add** is checked. The window stays open for the next pose. Moving the
+   pose later moves its ghost as one piece; select it to see the robot reaching it.
+   **From Tool** is offered only for a robot carrying a tool.
+
+   To teach a pose for another TCP than the default one, such as the gripper's fingertip, add
+   the TCP first (see **TCPs** below), then right-click the TCP and choose **Add Pose ▸ From
+   Tool**. The pose is placed at that TCP, named `<tcp>_Pose`, and solved for it.
+
+   To teach a pose by placing a frame where a TCP should go, choose **Add Pose ▸ From TCP**.
+   Pick the TCP in the **TCP** dropdown: the default TCP or one added with Add TCP (right-click
+   a TCP to pick it). A red/green/blue frame appears where that TCP stands, with the move/rotate
+   gizmo of the Add windows (W/E); Position (m) and Rotation (XYZ Euler degrees) are the frame
+   in the robot's base frame, the pose a program moves that TCP to. While you drag, the robot
+   and its tool are drawn see-through reaching the frame with the picked TCP, and a line above
+   **Add** says whether the robot reaches it. Picking another TCP keeps the frame where it is.
+   **Add** creates the pose as that frame's arrows, named `<tcp>_Pose` (`tool0_Pose` for the
+   default TCP), also when it is out of reach. A frame pose keeps its colours: select it to see
+   whether the robot reaches it. Solving the frame needs the server.
+
+   To switch a pose between the two, right-click it and choose **Telekinesis Isaac Sim Bridge ▸
+   Convert to TCP Pose**, which asks for the TCP the frame pose places, or
+   **Convert to Tool Pose**, which makes a pose of `tool_base` shown as a ghost of
+   the tool, as From Tool does. The robot's joints for the pose stay the same: the pose moves to
+   where the new TCP is for them, so its stored pose changes with its TCP. A `tool_base` pose
+   keeps the tool where it was taught when the tool is later mounted differently (Add Tool moves
+   `tool_base` and the pose is solved again); a pose of a TCP added with Add TCP does not, since
+   that TCP stays fixed to the default TCP. With several poses selected, both entries are shown
+   and convert every selected pose: to `tool_base` ghosts, or to frames of the one TCP picked,
+   which needs the poses to belong to the same robot. A pose that fails stays as it was and the
+   others are still converted.
 3. **Place it.** Rename the pose, move it with the viewport gizmo or the Transform fields, or
    duplicate it. While one pose is selected and reachable, the robot is drawn see-through in
-   the pose's solution, reaching it; the drawing is never saved and disappears when the pose
+   the pose's solution, reaching it, with its tool for a frame pose; the drawing is never saved and disappears when the pose
    is out of reach. Every pose that moves more than 1 mm or 0.01 rad is solved again, starting from
    its stored joint positions so the arm keeps its configuration; a pose moved out of reach turns
    red and keeps its last solution.
-4. **Read the poses.** `GET /teaching/poses?robot_prim_path=<robot>` lists them with their
-   `name`, `pose` and stored `joint_positions`. The pose is `[x, y, z, rx, ry, rz]` of the robot's
-   default TCP (`tool0` on a Universal Robots arm) in the robot's base frame, in metres and
-   extrinsic XYZ Euler degrees, so it can be passed to a Synapse robot's `pick` and `place`
-   unchanged. Reading the poses needs no server once the robot stores its base frame.
-   `examples/ur10e_hande_teach_pick_place.py` picks at poses named `pick_pose*` and places in a
-   row from the pose named `start_place_pose`.
 
-A pose is a single `Mesh` with no physics, saved with the stage. Its origin is the robot's default
-TCP, and it stores `telekinesis:pose:robot` (its robot), `telekinesis:pose:joint_names`,
-`telekinesis:pose:joint_positions` (radians) and `telekinesis:pose:reachable`. Poses need a
+   Selecting one pose opens the **Teaching Tool Bar**, a row under the viewport (also in the menu
+   bar: **Telekinesis Isaac Sim Bridge ▸ Teaching Tool Bar**). It shows the pose's robot on the
+   left; on the right the TCP the robot brings to the pose (the TCP the pose places, e.g.
+   `tool_base` for a pose from a tool, or `Default TCP (tool0)` for a pose taught before poses
+   stored their TCP), greyed out, then a dropdown of the
+   robot's poses that selects the picked pose, a **Move to** button, a **Follow** button (a
+   link icon) and a settings button. The settings button opens:
+   - **Motion command**: how **Move to** and **Follow** move the robot, **Joint P2P** (to start
+     with) or **Line**.
+   - **Joint speed (deg/s)**: for Joint P2P, the speed of the fastest-moving joint, 40 to start
+     with, from 1 to 180.
+   - **Line speed (mm/s)**: for Line, the speed of the TCP along the line, 200 to start with,
+     from 1 to 1000. The range is the tool bar's, not the robot's limit.
+
+   Selecting anything other than one pose hides the tool bar.
+
+   Hold **Move to** until the robot reaches the pose to move the pose's robot there. Release the
+   button to stop the robot where it is. The button reads **Planning...** while the motion is
+   planned by the Telekinesis Isaac Sim Server, which must be running, and **Executing...**
+   while the robot moves. A stopped or paused simulation is started first. If the robot stops
+   short of the pose, e.g. because something blocks it, it stays where it stopped and a warning
+   in the log says how far it is from the pose.
+
+   - **Joint P2P**: all joints move together from where they are to the pose's joints. These
+     are solved when you press **Move to**, for the pose's current place and its TCP, with the
+     search starting from the robot's current joints, which usually avoids extra full turns of
+     a joint. They can differ from the arm the pose's ghost shows, e.g. with the wrist turned
+     the other way. A pose taught **From Joint Positions** is the exception: the robot moves to
+     exactly the joints you entered (or, once the pose is dragged, those solved from them).
+     Such a pose that is out of reach, or whose last solve failed, is not moved to and shows a
+     warning; one that is being solved again, e.g. because it was just dragged, is moved to
+     once that solve is done.
+   - **Line**: the TCP follows a straight line from where it is to the pose's current place,
+     for any pose, also one taught From Joint Positions, whose joints Line does not use. If no
+     continuous sequence of joint positions along the line is found, **Move to** warns and does
+     not start.
+
+   Click **Follow** to have the robot follow the pose: it moves to the pose at once, and again
+   whenever you move the pose and leave it still for 0.1 s, with the motion command and speed
+   set at that moment. A move that is running is finished before the next one starts. While
+   following, the icon shows a closed link and **Move to** is disabled and reads **Following**.
+   A move that cannot be planned shows its warning, and the robot keeps following. Selecting
+   another pose follows that pose instead. Click **Follow** again to stop the robot where it
+   is; selecting anything other than one pose stops following too.
+
+   The motion is not checked for collisions: in between, the arm can pass through the table or
+   other objects, the same as when a program runs the same move. Teach an intermediate pose
+   that keeps the arm clear, e.g. above the part, and move to it first.
+4. **Read the poses.** `GET /teaching/poses?robot_prim_path=<robot>` lists them with their
+   `name`, `tcp`, `pose` and stored `joint_positions`. The pose is `[x, y, z, rx, ry, rz]` of
+   the TCP named by `tcp` in the robot's base frame, in metres and extrinsic XYZ Euler degrees:
+   `tool_base` for a pose from a tool, the default TCP (`tool0` on a Universal Robots arm) for a
+   pose from joint positions, and the default TCP when `tcp` is `null`, for poses taught before
+   poses stored it. Set the Synapse robot's `active_tcp` to `tcp` before passing the pose to its
+   `pick` and `place`; `attach_tool` adds `tool_base`, and another TCP is given with
+   `robot.add_tcp(name, offset)`, the offset shown below. Reading the poses needs no server once the robot stores its base frame. The same
+   pose is stored on the pose as `telekinesis:pose:pose_in_base_frame`, so it can also be read
+   in the Property window and written into a program that runs without Isaac Sim.
+   `examples/ur10e_hande_teach_pick_place.py` picks at poses named `pick_pose*` and places in a
+   row from the pose named `start_place_pose`, reading them from Isaac Sim or, on the real robot,
+   from values written into the script.
+
+A pose is a single `Mesh` with no physics, saved with the stage. Its origin is the TCP it places,
+and it stores `telekinesis:pose:robot` (its robot), `telekinesis:pose:tcp` (that TCP's name),
+`telekinesis:pose:pose_in_base_frame`
+(the `pose` above), `telekinesis:pose:joint_names`, `telekinesis:pose:joint_positions` (radians)
+and `telekinesis:pose:reachable`. Poses need a
 stage in metres. When the server is not running, adding a pose reports it and a moved pose keeps
 its last solution, with a warning in the console. A robot added before the bridge stored class
 names, and never connected, has no class name; add it again with Add Robot.
+
+### TCPs
+
+A TCP is a frame fixed to the robot's default TCP, such as a gripper's fingertip. Right-click the
+robot, any part of it, or its tool, and choose **Telekinesis Isaac Sim Bridge ▸ Add TCP**. Enter a
+name and the TCP's Position (m) and Rotation (XYZ Euler degrees) in the default TCP's frame
+(`tool0` on a Universal Robots arm). While the window is open, a preview of the TCP's
+red/green/blue X/Y/Z arrows stands where the entered offset puts it, with a move/rotate gizmo on
+it, as in Add Tool: drag it to enter the offset (**W** to move, **E** to rotate). **Add** creates
+the TCP as an Xform with those arrows under the default TCP, e.g.
+`…/wrist_3_link/flange/tool0/fingertip` and closes the window; the arrows are ordinary
+geometry, so they also show in camera images. The `tool_base` TCP Add Tool places is created hidden; its eye icon in the Stage
+window shows it. Once the window is closed, move the TCP with Kit's gizmo or the
+Property window: its translate and rotate there are the offset Synapse's
+`robot.add_tcp(name, [x, y, z, rx, ry, rz])` takes. A TCP must sit under the default TCP to move
+with the robot, since prims follow their parents in the stage.
+
+Adding a TCP needs no server once the robot stores its default TCP. The Telekinesis Isaac Sim Server gets the robot's TCPs whenever the
+robot is loaded there, e.g. on **Connect**, and again whenever a TCP is created, moved, renamed or
+deleted; the poses of a moved TCP are solved again. A TCP stores `telekinesis:tcp:robot`, and the
+robot its default TCP's name as `telekinesis:robot:default_tcp`. Renaming or deleting a TCP
+leaves its poses without it: their solves then fail with a warning in the console.
 
 ### Saved stages
 

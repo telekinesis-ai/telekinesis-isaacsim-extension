@@ -77,13 +77,13 @@ def update_stage_units(base_url, meters_per_unit):
 
 
 def timeline_action(base_url, action):
-    """PATCH /stage/simulation/timeline/{action} -> play / pause / stop."""
-    return _request(base_url, "PATCH", f"/stage/simulation/timeline/{action}")
+    """PATCH /simulation/timeline/{action} -> play / pause / stop."""
+    return _request(base_url, "PATCH", f"/simulation/timeline/{action}")
 
 
 def simulation_state(base_url):
-    """GET /stage/simulation -> {"timeline": "playing"|"paused"|"stopped"}."""
-    return _request(base_url, "GET", "/stage/simulation")
+    """GET /simulation -> {"timeline": "playing"|"paused"|"stopped"}."""
+    return _request(base_url, "GET", "/simulation")
 
 
 # -- Prims ------------------------------------------------------------------

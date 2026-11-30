@@ -1,4 +1,165 @@
 # Changelog
+## [0.12.0] - 2026-11-30
+### Changed
+- The routes that change no stage data moved out of `/stage`; the old paths are removed:
+  `PATCH /stage/simulation/timeline/{action}` is `PATCH /simulation/timeline/{action}`,
+  `GET /stage/simulation` is `GET /simulation`, and `PUT /stage/viewport/guides` is
+  `PUT /viewport/guides`. Bodies and responses are unchanged. The `/stage/physics/...` routes,
+  which author the stage's physics scenes, stay.
+- **Add Pose ▸ From Tool** teaches the tool's base instead of the default TCP: the pose places
+  the robot's `tool_base` TCP and its ghost's origin is the tool base. With the Synapse robot's
+  `active_tcp` set to `tool_base`, a tool that sits differently on the real flange is corrected
+  by the `transform` given to `attach_tool` and the taught poses stay valid. Poses taught
+  earlier keep placing the default TCP.
+- **Add Pose ▸ From Joint Positions** always makes a pose of the default TCP, also when opened on
+  a TCP, so a change to the tool or a TCP never solves it again.
+- Every new pose stores `telekinesis:pose:tcp`, the default TCP's name for a pose of the default
+  TCP, so `GET /teaching/poses` returns `tcp` as a name; it is `null` only for poses taught
+  earlier. A pose of the default TCP is not solved again when one of the robot's TCPs changes.
+- A TCP may share its name with a marker under the Synapse active-TCP marker group
+  (`<mount link>/tcp/<name>`), which is no frame of the robot.
+- The bridge connects to the Telekinesis Isaac Sim Server at its new address,
+  `http://127.0.0.1:6000/telekinesis-isaacsim-server/v1` (was port 8770, prefix `/api/v1`).
+  Route paths and bodies are unchanged.
+- A TCP's and a frame pose's red/green/blue axis arrows are one `Mesh` at `<prim>/frame`,
+  coloured per face by `primvars:displayColor`, in place of an `X`/`Y`/`Z` Xform each holding a
+  `Shaft` cylinder and a `Head` cone, and the `Looks` scope with their materials. TCPs and poses
+  created earlier keep the old arrows.
+- The robot drawn reaching a selected frame pose now carries its tool, so the gripper shows
+  where the frame pose puts it; for a ghost pose, the ghost still is the tool.
+
+### Added
+- Right-click a ghost pose → **Telekinesis Isaac Sim Bridge ▸ Convert to TCP Pose**
+  opens a window with a **TCP** dropdown (default TCP or a TCP of the robot, starting at the
+  pose's own) and turns the pose into a frame pose of the picked TCP. Right-click a frame pose →
+  **Convert to Tool Pose** turns it into a pose of `tool_base` shown as a ghost of
+  the tool, as Add Pose ▸ From Tool makes, placing `tool_base` first if the robot has none.
+  Both keep the robot's joints for the pose: the pose moves to where the new TCP is for them,
+  and stores the new TCP and pose in the base frame, keeping its path and solution. A ghost of
+  the whole robot (From Joint Positions) converted to a frame and back becomes a ghost of the
+  tool alone. With several poses selected, both entries are shown and convert every selected
+  pose (to frames only when they belong to one robot); a pose that fails stays as it was.
+- **Add TCP** closes its window once the TCP is added; it stays open when adding fails.
+- The placement gizmo of **Add Robot**, **Add Tool**, **Add Mesh**, **Add TCP** and
+  **Add Pose ▸ From Tool** snaps like Kit's own gizmo: with snapping on and a snap provider
+  (Surface, Prim or Grid) selected in the viewport's snap toolbar, dragging its center square
+  moves the placement to what the provider finds under the cursor, turned to the surface when
+  Conform to target is on. Dragging an axis or a plane does not snap.
+- `GET /simulation/speed` reports what decides how fast the simulation runs: the run-loop,
+  player and renderer settings, the timeline's time codes per second, each physics scene's steps
+  per second and whether the viewport renders, with `update_hz` and `simulation_rate` (simulated
+  seconds per second of wall clock) measured over up to one second. `PUT /simulation/speed`
+  changes them: the run-loop, player, renderer, asynchronous rendering, play-time throttling and
+  render mode settings, the timeline rate, the physics step rate and viewport rendering.
+  Both take `measure=false` to return at once without the measured speed.
+  `/app/player/useFastMode` is set on the timeline as well, which otherwise brings its own
+  value back on the next play.
+- **Add Tool** places a hidden TCP named `tool_base` at the attached tool's base, under the
+  robot's default TCP, and moves it when another tool is attached. **Add Pose ▸ From Tool**
+  places it first for a robot without one, e.g. one whose tool a program attached. The TCPs
+  **Add TCP** creates stay visible.
+- Right-click a robot → **Telekinesis Isaac Sim Bridge ▸ Add Pose ▸ From Joint Positions** opens a
+  window with a slider and a value field per robot joint, clamped to the joint limits. The robot
+  and its tool are drawn see-through at those joints, and **Add** creates a pose at the default
+  TCP for those joints, storing them as its solution. The pose's ghost is the whole robot at
+  those joints together with its tool, if it has one. The new pose is hidden unless **Pose
+  Visible After Add** is checked. While the Telekinesis Isaac Sim Server cannot be reached, the
+  joints and **Add** are locked and a yellow notice says how to start and connect it; they
+  unlock once a request reaches the server, e.g. **Connect**.
+- Every pose stores itself in its robot's base frame as `telekinesis:pose:pose_in_base_frame`
+  (`[x, y, z, rx, ry, rz]`, metres and extrinsic XYZ Euler degrees, the `pose` of
+  `GET /teaching/poses`), written when it is created and whenever it moves, so the values can be
+  read in the Property window. Poses taught with an earlier version get it when their stage is
+  opened.
+- `examples/scenes/pick_and_place_scene.py` also creates the quickstart scene's taught poses
+  (`pick_pose`, `pick_pose_01`, `pick_pose_02`, `start_place_pose`) as Add Pose ▸ From Tool
+  leaves them, and stores the robot's `telekinesis:robot:base_frame`, so
+  `examples/ur10e_hande_teach_pick_place.py` runs on the generated scene.
+- Right-click a robot → **Telekinesis Isaac Sim Bridge ▸ Add TCP** adds a TCP: an Xform with
+  red/green/blue X/Y/Z arrows under the robot's default TCP frame (e.g. `tool0`), at an entered
+  offset from it in metres and XYZ Euler degrees, the offset Synapse's `add_tcp` takes. A preview
+  of the arrows follows the entered offset while the window is open, with the Add windows'
+  move/rotate gizmo on it to drag the offset. The TCP is tagged
+  `telekinesis:tcp:robot` and can be moved with the gizmo or the Property window. Adding one does
+  not need the Telekinesis Isaac Sim Server once the robot stores its default TCP.
+- Right-click a robot or one of its TCPs → **Telekinesis Isaac Sim Bridge ▸ Add Pose ▸ From
+  TCP** opens a window with a **TCP** dropdown and a red/green/blue frame to drag with the
+  move/rotate gizmo, entered in the robot's base frame and starting where the picked TCP stands.
+  The robot and its tool are drawn see-through reaching the frame with the picked TCP, solved
+  whenever the frame or TCP changes, and a line above **Add** says whether it is reachable.
+  **Add** creates a pose of that TCP shown as the frame's red/green/blue arrows, an Xform named
+  `<tcp>_Pose`, which is not tinted by reachability.
+- The Telekinesis Isaac Sim Server gets a robot's TCPs (`PUT /robots/{robot_id}/tcps`) whenever
+  the robot is loaded there, e.g. on **Connect**, and again whenever a TCP is created, moved,
+  renamed or deleted.
+- Right-click a TCP → **Add Pose ▸ From Tool** teaches a pose for that TCP: the pose is placed
+  at the TCP, named `<tcp>_Pose`, stores `telekinesis:pose:tcp`, and is solved for that TCP,
+  also after the TCP moves. `GET /teaching/poses` returns each pose's `tcp`.
+- Catalogue robots store their default TCP as `telekinesis:robot:default_tcp`, from the new
+  `default_tcp` field of the asset index; loading a robot on the server stores it too.
+  `examples/scenes/pick_and_place_scene.py` writes it.
+- **Teaching Tool Bar**, a row docked under the viewport: it opens when one pose is selected, and
+  from **Telekinesis Isaac Sim Bridge ▸ Teaching Tool Bar**, and hides when anything else is
+  selected. It shows the pose's robot, the TCP the pose is solved for (the TCP the pose places, or
+  the robot's default TCP for an older pose), a dropdown of the robot's poses that selects the
+  picked one, a **Move to** button, a **Follow** button, and a settings button opening the
+  motion command (Joint P2P or Line), a joint speed in degrees per second for Joint P2P (40 to
+  start with, 1 to 180) and a TCP speed in millimetres per second for Line (200 to start with, 1
+  to 1000).
+- **Move to** in the Teaching Tool Bar: holding it moves the pose's robot from its current joints
+  to the pose along a motion the Telekinesis Isaac Sim Server plans, played by simulation time,
+  and holds the end until the robot reaches it; releasing it stops the robot where it is. A
+  robot that stops short of the pose, e.g. blocked by an obstacle, stays where it stopped and a
+  warning in the log says so; the motion is not checked for collisions. Both motion commands
+  plan to the pose's current place for its TCP, after any TCP change is given to the server:
+  - **Joint P2P** moves all joints together. The target joints are solved with the search
+    starting from the robot's current joints
+    (`POST /robots/{robot_id}/plan_cartesian_trajectory_in_joint_space`); for a pose taught
+    From Joint Positions they are the joints it stores
+    (`POST /robots/{robot_id}/plan_joint_trajectory`), after a running solve of the pose, and
+    such a pose that is out of reach or whose last solve failed is refused with a warning.
+  - **Line** moves the TCP along a straight line
+    (`POST /robots/{robot_id}/plan_cartesian_trajectory`), and is refused with a warning when
+    the line has no continuous joint solution.
+
+  It starts a simulation that is not playing, and binds the robot again after the simulation was
+  stopped and played. Needs the Telekinesis Isaac Sim Server version with the `plan_*` routes.
+- **Follow** in the Teaching Tool Bar, a link/unlink icon next to Move to: clicking it moves the
+  pose's robot to the pose as Move to does, and again whenever the pose was moved and has stayed
+  still for 0.1 s, with the tool bar's settings of that moment, finishing a running move first.
+  While following, Move to is disabled and reads **Following**, and selecting another pose
+  follows that pose. Clicking it again, or selecting anything other than one pose, stops the
+  robot where it is.
+- Poses taught **From Joint Positions** store `telekinesis:pose:joint_positions_chosen` (`true`),
+  so Move to drives to their joints as they are.
+
+### Changed
+- TCP markers placed by `PUT /articulations/{articulation_id}/tcp` carry a translate and a
+  rotateXYZ op instead of one matrix op, and show their axes as red/green/blue arrows (cylinder
+  and cone) in the default purpose instead of guide cylinders, so they are drawn without turning
+  the viewport's guides on, and also in camera images.
+- The robot drawn reaching the selected pose is the see-through blue of the Add window previews
+  instead of purple.
+- The bridge's message for an unreachable Telekinesis Isaac Sim Server names the
+  `telekinesis-isaacsim-server` command instead of a `fastapi run` command line.
+
+### Fixed
+- The bridge listens again when Windows closes its port under it. A client that resets a
+  connection the server is accepting (a client process that was killed) made asyncio log
+  "Accept failed on a socket" (`WinError 64`) and close the listening socket; every later
+  request was refused until the extension was reloaded. The server now reopens the port
+  within a second and logs a warning.
+- A robot added with Add Robot where it would overlap a robot already in the stage is moved
+  along +X clear of it again, inside its new `<model>_assembly`, instead of being loaded into
+  the other robot. Loading an asset now parks it clear of the robots beside any prim it lies
+  in, not only of those beside the asset itself, so the robots of the neighbouring assemblies
+  count.
+- `examples/scenes/pick_and_place_scene.py` stands the UR10e on the table's base plate instead of
+  7 mm above it, and mounts the Hand-E 9.8 mm above the flange instead of 14 mm, as in the
+  quickstart scene assembled in the GUI.
+- **Add Pose** no longer appears in the right-click menu of a prim that is part of no robot;
+  **Add Pose ▸ From Tool** appears only for a robot carrying a tool.
+
 ## [0.11.1] - 2026-11-23
 ### Changed
 - The Telekinesis Isaac Sim Server window checks the server each time it is opened, not only on

@@ -5,6 +5,7 @@ import asyncio
 import json
 import urllib.error
 import urllib.request
+from collections.abc import Callable
 
 from ..global_variables import ISAACSIM_SERVER_URL
 
@@ -32,6 +33,10 @@ class IsaacSimServerClient:
     background. Requests are sent with the standard library on a worker thread, so they never
     block Isaac Sim's event loop.
 
+    The client remembers whether the server answered its latest request in :attr:`reachable`,
+    and calls :attr:`on_reachability_changed` whenever that changes. An error answer counts as
+    reachable; only a server that cannot be reached counts as unreachable.
+
     Example:
         client = IsaacSimServerClient()
         robot = await client.create_robot("UniversalRobotsUR10E")
@@ -40,6 +45,11 @@ class IsaacSimServerClient:
 
     def __init__(self, base_url: str = ISAACSIM_SERVER_URL):
         self._base_url = base_url
+        # Whether the server answered the latest request; None before the first one.
+        self.reachable: bool | None = None
+        # Called on Isaac Sim's loop with the new value of reachable whenever it changes, so a
+        # window can lock the controls that need the server.
+        self.on_reachability_changed: Callable[[bool], None] | None = None
 
     async def list_robots(self) -> list[dict]:
         """Return the description of every robot loaded on the server.
@@ -73,16 +83,21 @@ class IsaacSimServerClient:
         return await self._request("GET", f"/robots/{robot_id}")
 
     async def inverse_kinematics(
-        self, robot_id: str, poses: list[list[float]], seed: dict | None = None
+        self,
+        robot_id: str,
+        poses: list[list[float]],
+        seed: dict | None = None,
+        tcp: str | None = None,
     ) -> dict:
-        """Solve the joint positions that bring the robot's default TCP to each pose.
+        """Solve the joint positions that bring the robot's TCP ``tcp`` to each pose.
 
         Args:
             robot_id: Id of the server's robot.
-            poses: Poses ``[x, y, z, rx, ry, rz]`` of the default TCP in the robot's base frame:
+            poses: Poses ``[x, y, z, rx, ry, rz]`` of the TCP in the robot's base frame:
                 metres, then extrinsic XYZ Euler angles in degrees.
             seed: ``{"joint_names": [...], "joint_positions": [...]}`` in radians to start the
                 search from, or ``None``.
+            tcp: Name of a TCP set with :meth:`set_tcps`, or ``None`` for the default TCP.
 
         Returns:
             ``{"joint_names": [...], "joint_positions": [...]}`` with one solution in radians
@@ -90,10 +105,125 @@ class IsaacSimServerClient:
 
         Raises:
             IsaacSimServerError: If the server is not reachable or answers with an error, e.g.
-                404 when it has no robot of that id.
+                404 when it has no robot of that id, 422 when it has no TCP ``tcp``.
         """
-        body = {"poses": poses} if seed is None else {"poses": poses, "seed": seed}
+        body = {"poses": poses, "seed": seed, "tcp": tcp}
         return await self._request("POST", f"/robots/{robot_id}/inverse_kinematics", body)
+
+    async def plan_joint_trajectory(
+        self, robot_id: str, start: dict, target: dict, speed: float | None = None
+    ) -> dict:
+        """Plan the joint-space motion of the server's robot from ``start`` to ``target``,
+        without moving any robot.
+
+        Args:
+            robot_id: Id of the server's robot.
+            start: ``{"joint_names": [...], "joint_positions": [...]}`` in radians the motion
+                starts from, usually the robot's current joints.
+            target: Joint positions in radians the motion ends at, the same way.
+            speed: Speed in rad/s of the joint that moves furthest, or ``None`` for the server
+                robot's default.
+
+        Returns:
+            ``{"joint_names": [...], "times": [...], "joint_positions": [[...], ...]}``: the
+            sample times in seconds from the start of the motion, and the joint positions in
+            radians at each time.
+
+        Raises:
+            IsaacSimServerError: If the server is not reachable or answers with an error, e.g.
+                404 when it has no robot of that id, 422 when ``target`` is outside the joint
+                limits.
+        """
+        body = {"start": start, "target": target, "speed": speed}
+        return await self._request("POST", f"/robots/{robot_id}/plan_joint_trajectory", body)
+
+    async def plan_cartesian_trajectory_in_joint_space(
+        self,
+        robot_id: str,
+        start: dict,
+        pose: list[float],
+        tcp: str | None = None,
+        speed: float | None = None,
+    ) -> dict:
+        """Solve the joints that bring the server robot's TCP ``tcp`` to ``pose``, searching from
+        ``start``, and plan the joint-space motion there from ``start``, without moving any
+        robot.
+
+        Args:
+            robot_id: Id of the server's robot.
+            start: ``{"joint_names": [...], "joint_positions": [...]}`` in radians the motion
+                and the search start from, usually the robot's current joints.
+            pose: Pose ``[x, y, z, rx, ry, rz]`` of the TCP in the robot's base frame: metres,
+                then extrinsic XYZ Euler angles in degrees.
+            tcp: Name of the default TCP or a TCP set with :meth:`set_tcps`, or ``None`` for the
+                default TCP.
+            speed: Speed in rad/s of the joint that moves furthest, or ``None`` for the server
+                robot's default.
+
+        Returns:
+            ``{"joint_names": [...], "times": [...], "joint_positions": [[...], ...]}``: the
+            sample times in seconds from the start of the motion, and the joint positions in
+            radians at each time.
+
+        Raises:
+            IsaacSimServerError: If the server is not reachable or answers with an error, e.g.
+                404 when it has no robot of that id, 422 when it has no TCP ``tcp`` or no joint
+                configuration reaches ``pose``.
+        """
+        body = {"start": start, "pose": pose, "tcp": tcp, "speed": speed}
+        return await self._request(
+            "POST", f"/robots/{robot_id}/plan_cartesian_trajectory_in_joint_space", body
+        )
+
+    async def plan_cartesian_trajectory(
+        self,
+        robot_id: str,
+        start: dict,
+        pose: list[float],
+        tcp: str | None = None,
+        speed: float | None = None,
+    ) -> dict:
+        """Plan the motion of the server robot from ``start`` that moves its TCP ``tcp`` along a
+        straight line to ``pose``, without moving any robot.
+
+        Args:
+            robot_id: Id of the server's robot.
+            start: ``{"joint_names": [...], "joint_positions": [...]}`` in radians the motion
+                starts from, usually the robot's current joints.
+            pose: Pose ``[x, y, z, rx, ry, rz]`` of the TCP in the robot's base frame at the end
+                of the line: metres, then extrinsic XYZ Euler angles in degrees.
+            tcp: Name of the default TCP or a TCP set with :meth:`set_tcps`, or ``None`` for the
+                default TCP.
+            speed: Speed of the TCP along the line in m/s, or ``None`` for the server robot's
+                default.
+
+        Returns:
+            ``{"joint_names": [...], "times": [...], "joint_positions": [[...], ...]}``: the
+            sample times in seconds from the start of the motion, and the joint positions in
+            radians at each time.
+
+        Raises:
+            IsaacSimServerError: If the server is not reachable or answers with an error, e.g.
+                404 when it has no robot of that id, 422 when it has no TCP ``tcp``, ``start`` is
+                past a joint limit, or the line has no continuous joint solution.
+        """
+        body = {"start": start, "pose": pose, "tcp": tcp, "speed": speed}
+        return await self._request("POST", f"/robots/{robot_id}/plan_cartesian_trajectory", body)
+
+    async def set_tcps(self, robot_id: str, tcps: dict[str, list[float]]) -> dict:
+        """Make ``tcps`` the server robot's TCPs besides its default TCP, deleting those set
+        before that ``tcps`` leaves out, and return the robot's description.
+
+        Args:
+            robot_id: Id of the server's robot.
+            tcps: Each TCP's pose ``[x, y, z, rx, ry, rz]`` in the default TCP's frame, by name:
+                metres, then extrinsic XYZ Euler angles in degrees.
+
+        Raises:
+            IsaacSimServerError: If the server is not reachable or answers with an error, e.g.
+                404 when it has no robot of that id, 422 when a name is a frame of the robot.
+        """
+        return await self._request("PUT", f"/robots/{robot_id}/tcps", {"tcps": tcps})
 
     async def link_poses(self, robot_id: str, joints: dict) -> dict:
         """Return the pose of every link of the robot's URDF for the given joints.
@@ -123,14 +253,29 @@ class IsaacSimServerClient:
 
     async def _request(self, method: str, path: str, body: dict | None = None):
         """Send one request on a worker thread and return the decoded JSON answer, or ``None``
-        for an empty one.
+        for an empty one. Records whether the server answered in :attr:`reachable`.
 
         Raises:
             IsaacSimServerError: If the server is not reachable or answers with an error.
         """
-        return await asyncio.get_running_loop().run_in_executor(
-            None, self._send_request, method, path, body
-        )
+        try:
+            answer = await asyncio.get_running_loop().run_in_executor(
+                None, self._send_request, method, path, body
+            )
+        except IsaacSimServerError as error:
+            self._record_reachability(error.status_code is not None)
+            raise
+        self._record_reachability(True)
+        return answer
+
+    def _record_reachability(self, reachable: bool):
+        """Store whether the server answered, and call :attr:`on_reachability_changed` when that
+        differs from before. Runs on Isaac Sim's loop."""
+        if reachable == self.reachable:
+            return
+        self.reachable = reachable
+        if self.on_reachability_changed is not None:
+            self.on_reachability_changed(reachable)
 
     def _send_request(self, method: str, path: str, body: dict | None):
         """Send one request and wait for the answer. Runs on a worker thread.
@@ -154,7 +299,7 @@ class IsaacSimServerClient:
         except (urllib.error.URLError, TimeoutError) as error:
             raise IsaacSimServerError(
                 f"Telekinesis Isaac Sim Server is not reachable at {self._base_url}. Start it "
-                "with: fastapi run --host 127.0.0.1 --port 8770"
+                "with the command telekinesis-isaacsim-server."
             ) from error
         return json.loads(content) if content else None
 

@@ -3,8 +3,8 @@
 
 ``StageService`` is the single source of the "current USD stage, or 409 if none"
 rule (``stage()``); every other method builds on it to read/replace the open
-stage, list articulation roots, get/set stage units, and drive the simulation
-timeline. It holds no stage state -- the open stage lives in ``omni.usd``, not
+stage, list articulation roots, get/set stage units, and author physics scene
+settings. It holds no stage state -- the open stage lives in ``omni.usd``, not
 here -- so one shared instance serves all requests.
 
 It stays free of :mod:`..comm.models`: units are passed as a plain float and the
@@ -19,7 +19,7 @@ from .asset_library import AssetLibraryService
 
 
 class StageService:
-    """Read and drive the open USD stage (scene, units, timeline).
+    """Read and edit the open USD stage (scene, units, physics scene settings).
 
     Catalogue assets added to the scene are downloaded through
     ``asset_library_service``.
@@ -120,34 +120,6 @@ class StageService:
 
         UsdGeom.SetStageMetersPerUnit(self.stage(), meters_per_unit)
 
-    def timeline_action(self, action):
-        """Drive the simulation timeline: play / pause / stop.
-
-        ``action`` is a :class:`..comm.models.TimelineAction` (its values match the
-        timeline interface method names).
-        """
-        import omni.timeline
-
-        timeline = omni.timeline.get_timeline_interface()
-        {
-            "play": timeline.play,
-            "pause": timeline.pause,
-            "stop": timeline.stop,
-        }[action.value]()
-
-    def simulation_state(self):
-        """Current timeline state: ``playing`` / ``paused`` / ``stopped``."""
-        import omni.timeline
-
-        timeline = omni.timeline.get_timeline_interface()
-        if timeline.is_playing():
-            state = "playing"
-        elif timeline.is_stopped():
-            state = "stopped"
-        else:
-            state = "paused"
-        return {"timeline": state}
-
     async def set_solve_articulation_contact_last(self, enabled: bool) -> None:
         """Stop simulation and set contact ordering on every physics scene.
 
@@ -204,14 +176,3 @@ class StageService:
             scene_api = PhysxSchema.PhysxSceneAPI.Apply(prim)
             scene_api.CreateEnableGPUDynamicsAttr().Set(False)
             scene_api.CreateBroadphaseTypeAttr().Set("MBP")
-
-    def set_guides_visible(self, visible: bool) -> None:
-        """Show or hide guide-purpose prims, such as the TCP marker axes, in the viewport.
-
-        This is the viewport's Display > Show By Purpose > Guide toggle, so it applies
-        to every guide prim in the stage, not only the TCP markers. The setting is
-        persistent and survives an Isaac Sim restart.
-        """
-        import carb.settings
-
-        carb.settings.get_settings().set("/persistent/app/hydra/displayPurpose/guide", visible)

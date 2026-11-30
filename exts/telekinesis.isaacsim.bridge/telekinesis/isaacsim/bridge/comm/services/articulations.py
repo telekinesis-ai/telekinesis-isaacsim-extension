@@ -37,6 +37,7 @@ from ...core.robot_assembler import (
     attach_surface_gripper,
     bind_gripping_friction,
     bind_shared_articulation,
+    find_prim_by_name,
     mount_prim,
     place_tcp,
 )
@@ -51,13 +52,14 @@ MOUNT_LINK_ATTRIBUTE = "telekinesis:mountLink"
 # create_articulation when it loads a catalogue robot into a parent that does not exist.
 ASSEMBLY_ROBOT_RELATIONSHIP = "telekinesis:assemblyRobot"
 # String attributes on a robot prim for the Telekinesis Isaac Sim Server: the id of the robot
-# loaded for it there, the Synapse class name it is loaded from, and the name of the link that
-# class measures poses from. A catalogue robot gets its class name in lowercase when it is
-# loaded; connecting it stores the id, the exact class name and the base frame the server
-# answers with.
+# loaded for it there, the Synapse class name it is loaded from, the name of the link that
+# class measures poses from, and the name of its default TCP frame. A catalogue robot gets its
+# class name in lowercase and its default TCP when it is loaded; connecting it stores the id,
+# the exact class name, the base frame and the default TCP the server answers with.
 ROBOT_ID_ATTRIBUTE = "telekinesis:robot:id"
 ROBOT_CLASS_NAME_ATTRIBUTE = "telekinesis:robot:class_name"
 ROBOT_BASE_FRAME_ATTRIBUTE = "telekinesis:robot:base_frame"
+ROBOT_DEFAULT_TCP_ATTRIBUTE = "telekinesis:robot:default_tcp"
 # Catalogue category of robot arms.
 ROBOT_CATEGORY = "robots/manipulators"
 
@@ -198,7 +200,8 @@ class ArticulationService(DeviceRegistry):
         (see :meth:`resolve_arm_mount_link`). A catalogue robot arm this request loads
         also stores its Synapse class name, in lowercase, as
         :data:`ROBOT_CLASS_NAME_ATTRIBUTE`, the class the Telekinesis Isaac Sim Server
-        loads it as.
+        loads it as, and the catalogue's ``default_tcp`` as
+        :data:`ROBOT_DEFAULT_TCP_ATTRIBUTE`, the frame Add TCP attaches TCPs to.
 
         A gripper merged onto an arm -- by ``assemble_robot`` or the Add Tool window,
         in this session or one saved before -- has no articulation of its own; the
@@ -275,6 +278,10 @@ class ArticulationService(DeviceRegistry):
                 self._stage().GetPrimAtPath(device.prim_path).CreateAttribute(
                     ROBOT_CLASS_NAME_ATTRIBUTE, Sdf.ValueTypeNames.String
                 ).Set(catalogue_entry["identifier"].replace("/", "").replace("_", ""))
+                if catalogue_entry.get("default_tcp"):
+                    self._stage().GetPrimAtPath(device.prim_path).CreateAttribute(
+                        ROBOT_DEFAULT_TCP_ATTRIBUTE, Sdf.ValueTypeNames.String
+                    ).Set(catalogue_entry["default_tcp"])
             await self.rebind_stale_devices()
             return {
                 "articulation_id": articulation_id,
@@ -1115,6 +1122,22 @@ class ArticulationService(DeviceRegistry):
             self._surface_gripper_service if record["gripper_kind"] == "surface" else self
         )
         return tool_registry.get_device(record["gripper_id"]).prim_path
+
+    def find_tool_base_on_robot(self, robot_id) -> str | None:
+        """Return the prim path of the base of the tool assembled onto robot ``robot_id``, or
+        ``None`` when it carries no tool.
+
+        The base is the tool's body fixed to the robot's mount link: an articulated tool's base
+        link, or a suction gripper's mounted rigid body.
+        """
+        record = self._assemblies.get(robot_id)
+        if record is None:
+            return None
+        if record["gripper_kind"] == "surface":
+            return record["gripper_mount_link"]
+        return find_prim_by_name(
+            self._stage(), self.find_tool_on_robot(robot_id), record["gripper_mount_link"]
+        )
 
     def resolve_arm_mount_link(self, arm_id, arm_mount_link=None):
         """Return ``arm_mount_link``, or the arm's stored mount link when it is ``None``.

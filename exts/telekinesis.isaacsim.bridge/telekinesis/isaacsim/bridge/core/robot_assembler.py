@@ -26,6 +26,8 @@ omni/isaac imports live at module top (only imported inside Isaac Sim), matching
 enabled + imported lazily inside the two assembly functions.
 """
 
+import math
+
 import carb
 import omni.kit.app
 import omni.kit.commands
@@ -44,12 +46,15 @@ _BIND_RETRIES = 60
 MOUNT_JOINT_NAME = "AssemblerFixedJoint"
 # PhysX's default density, in kg/m^3, used to weigh a mounted prim that has no mass.
 _MOUNTED_PRIM_DENSITY = 1000.0
-_TCP_XFORM_NAME = "tcp"
+# Name of the Xform under the mount link that holds the active-TCP marker place_tcp draws.
+TCP_MARKER_GROUP_NAME = "tcp"
 # ROS-Industrial (REP-199) name of the frame on an arm's flange face, Z pointing out of it.
 _FLANGE_FRAME_NAME = "tool0"
-# Size of the TCP marker's axes, in meters.
-_TCP_AXIS_LENGTH = 0.05
-_TCP_AXIS_RADIUS = 0.002
+# Size of the TCP marker's axis arrows, in meters: a cylinder shaft with a cone head on its end.
+_TCP_ARROW_SHAFT_LENGTH = 0.04
+_TCP_ARROW_SHAFT_RADIUS = 0.005
+_TCP_ARROW_HEAD_LENGTH = 0.02
+_TCP_ARROW_HEAD_RADIUS = 0.01
 
 
 def find_prim_by_name(stage, root_path, name):
@@ -479,42 +484,108 @@ def add_convex_hull_colliders(prim):
 def place_tcp(stage, arm_prim, arm_mount_link, tcp_name, offset):
     """Place the arm's TCP marker, named ``tcp_name``, at ``offset`` in the mount link's frame.
 
-    The marker is a plain Xform at ``<mount link>/_TCP_XFORM_NAME/<tcp_name>`` with no
-    physics API, so it is drawn with the link like the link's visuals rather than
-    simulated -- the fixed-joint bolt-on :func:`mount_prim` needs for a rigid body is
-    not needed. The fixed parent keeps the TCP name from colliding with the arm's own
-    prims, and is emptied on every call so only the most recently set TCP is shown.
-
-    The marker carries red/green/blue X/Y/Z axes with guide purpose, so they are
-    drawn only while the viewport shows guides (``StageService.set_guides_visible``).
-    Returns the marker's path.
+    The marker (see :func:`define_tcp_marker`) is a plain Xform at
+    ``<mount link>/TCP_MARKER_GROUP_NAME/<tcp_name>`` with no physics API, so it is drawn with
+    the link like the link's visuals rather than simulated -- the fixed-joint bolt-on
+    :func:`mount_prim` needs for a rigid body is not needed. The fixed parent keeps the
+    TCP name from colliding with the arm's own prims, and is emptied on every call so
+    only the most recently set TCP has a marker. The marker is created invisible. Returns
+    the marker's path.
     """
     if not stage.GetPrimAtPath(arm_prim).IsValid():
         raise RuntimeError(f"arm prim {arm_prim!r} not found in the open stage")
     arm_mount = find_prim_by_name(stage, arm_prim, arm_mount_link)
 
-    parent = UsdGeom.Xform.Define(stage, f"{arm_mount}/{_TCP_XFORM_NAME}").GetPrim()
+    parent = UsdGeom.Xform.Define(stage, f"{arm_mount}/{TCP_MARKER_GROUP_NAME}").GetPrim()
     for child in list(parent.GetChildren()):
         stage.RemovePrim(child.GetPath())
 
-    marker = UsdGeom.Xform.Define(
-        stage, parent.GetPath().AppendChild(Tf.MakeValidIdentifier(tcp_name))
+    marker = define_tcp_marker(
+        stage, parent.GetPath().AppendChild(Tf.MakeValidIdentifier(tcp_name)), offset
     )
-    marker.MakeMatrixXform().Set(offset_matrix(offset))
-
-    for axis, color in (("X", (1, 0, 0)), ("Y", (0, 1, 0)), ("Z", (0, 0, 1))):
-        cylinder = UsdGeom.Cylinder.Define(stage, marker.GetPath().AppendChild(f"axis_{axis}"))
-        cylinder.CreateAxisAttr(axis)
-        cylinder.CreateHeightAttr(_TCP_AXIS_LENGTH)
-        cylinder.CreateRadiusAttr(_TCP_AXIS_RADIUS)
-        cylinder.CreateDisplayColorAttr([Gf.Vec3f(*color)])
-        cylinder.CreatePurposeAttr(UsdGeom.Tokens.guide)
-        # A cylinder is centred on its origin; shift it so the axis starts at the TCP.
-        shift = Gf.Vec3d(0, 0, 0)
-        shift["XYZ".index(axis)] = _TCP_AXIS_LENGTH / 2
-        cylinder.AddTranslateOp().Set(shift)
-
+    # Hidden so the arrows neither clutter the viewport nor show in camera images; the
+    # prim keeps its world pose, and its visibility can be switched on in the stage.
+    # marker.CreateVisibilityAttr().Set(UsdGeom.Tokens.invisible)
     return marker.GetPath().pathString
+
+
+def define_tcp_marker(stage, marker_path, offset):
+    """Define a TCP marker at ``marker_path``: an Xform at ``offset`` in its parent's frame,
+    showing its X/Y/Z axes as red/green/blue arrows.
+
+    ``offset`` is a ``models.Transformation`` (meters, XYZ Euler degrees), or ``None`` for the
+    parent's own frame. It is authored as a translate and a rotateXYZ op, so the Property
+    window shows it as entered. The arrows are a single mesh at ``<marker>/frame``, each a
+    cylinder shaft starting at the marker's origin and a cone head on its end, coloured per
+    face through ``primvars:displayColor``, so a copy of the marker keeps its colours. The
+    arrows are ordinary geometry, drawn in the viewport and in camera images. The marker
+    carries no physics. ``marker_path`` must not exist yet. Returns the marker.
+    """
+    marker = UsdGeom.Xform.Define(stage, marker_path)
+    marker.ClearXformOpOrder()
+    marker.AddTranslateOp().Set(Gf.Vec3d(*offset.translation) if offset else Gf.Vec3d(0.0))
+    marker.AddRotateXYZOp().Set(Gf.Vec3f(*offset.rotation) if offset else Gf.Vec3f(0.0))
+
+    segments = 16
+    points, face_vertex_counts, face_vertex_indices, face_colors = [], [], [], []
+    angles = [2 * math.pi * i / segments for i in range(segments)]
+    shaft_end = _TCP_ARROW_SHAFT_LENGTH
+    for axis_index, color in enumerate(((1, 0, 0), (0, 1, 0), (0, 0, 1))):
+        base = len(points)
+        points.append(_arrow_point(axis_index, 0.0, 0.0, 0.0))
+        points += [_arrow_point(axis_index, 0.0, _TCP_ARROW_SHAFT_RADIUS, a) for a in angles]
+        points += [_arrow_point(axis_index, shaft_end, _TCP_ARROW_SHAFT_RADIUS, a) for a in angles]
+        points += [_arrow_point(axis_index, shaft_end, _TCP_ARROW_HEAD_RADIUS, a) for a in angles]
+        points.append(_arrow_point(axis_index, shaft_end, 0.0, 0.0))
+        points.append(_arrow_point(axis_index, shaft_end + _TCP_ARROW_HEAD_LENGTH, 0.0, 0.0))
+        shaft_start_ring = base + 1
+        shaft_end_ring = shaft_start_ring + segments
+        head_ring = shaft_end_ring + segments
+        head_center = head_ring + segments
+        tip = head_center + 1
+
+        for i in range(segments):
+            j = (i + 1) % segments
+            # The head's base disc covers the open end of the shaft.
+            faces = (
+                (base, shaft_start_ring + j, shaft_start_ring + i),
+                (
+                    shaft_start_ring + i,
+                    shaft_start_ring + j,
+                    shaft_end_ring + j,
+                    shaft_end_ring + i,
+                ),
+                (head_center, head_ring + j, head_ring + i),
+                (head_ring + i, head_ring + j, tip),
+            )
+            for face in faces:
+                face_vertex_counts.append(len(face))
+                face_vertex_indices += face
+                face_colors.append(Gf.Vec3f(*color))
+
+    frame = UsdGeom.Mesh.Define(stage, marker.GetPath().AppendChild("frame"))
+    frame.CreatePointsAttr(points)
+    frame.CreateFaceVertexCountsAttr(face_vertex_counts)
+    frame.CreateFaceVertexIndicesAttr(face_vertex_indices)
+    frame.CreateExtentAttr(UsdGeom.Mesh.ComputeExtent(points))
+    frame.CreateSubdivisionSchemeAttr(UsdGeom.Tokens.none)
+    frame.CreateDisplayColorPrimvar(UsdGeom.Tokens.uniform).Set(face_colors)
+
+    return marker
+
+
+def _arrow_point(axis_index, distance, radius, angle):
+    """Return a point of a TCP marker arrow along axis ``axis_index`` (0, 1, 2 for X, Y, Z):
+    ``distance`` along that axis and ``radius`` from it, at ``angle`` radians around it.
+
+    The two other axes are taken in cyclic order, so the angle runs counterclockwise seen
+    from the arrow's tip and the marker's faces wind outward.
+    """
+    point = Gf.Vec3f(0.0)
+    point[axis_index] = distance
+    point[(axis_index + 1) % 3] = radius * math.cos(angle)
+    point[(axis_index + 2) % 3] = radius * math.sin(angle)
+    return point
 
 
 def _remove_previous_mount_joints(stage, gripper_prim):

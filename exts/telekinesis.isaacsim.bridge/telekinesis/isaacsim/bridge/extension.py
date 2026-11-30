@@ -37,18 +37,25 @@ from omni import ui
 from omni.kit import notification_manager
 from omni.kit.menu.utils import add_menu_items, remove_menu_items
 from omni.usd import StageEventType
-from pxr import Sdf, Usd
+from pxr import Sdf, Usd, UsdGeom
 
 from .comm.server import BridgeServer
 from .comm.services.articulations import ASSEMBLY_ROBOT_RELATIONSHIP, ROBOT_CLASS_NAME_ATTRIBUTE
+from .comm.services.move_to import MoveToService
+from .comm.services.poses import POSE_REACHABLE_ATTRIBUTE, TOOL_BASE_TCP_NAME
 from .global_variables import BRIDGE_HOST, BRIDGE_PORT, EXTENSION_TITLE
 from .ui.add_asset_window import AddAssetWindow
 from .ui.add_camera_window import AddCameraWindow
 from .ui.add_mesh_window import AddMeshWindow
+from .ui.add_pose_from_joint_positions_window import AddPoseFromJointPositionsWindow
+from .ui.add_pose_from_tcp_window import AddPoseFromTcpWindow
 from .ui.add_robot_window import AddRobotWindow
+from .ui.add_tcp_window import AddTcpWindow
 from .ui.add_tool_window import AddToolWindow
+from .ui.convert_to_frame_pose_window import ConvertToFramePoseWindow
 from .ui.isaacsim_server_window import IsaacSimServerWindow
 from .ui.robot_overlay import RobotOverlay
+from .ui.teaching_tool_bar import TeachingToolBar
 from .ui_builder import UIBuilder
 
 
@@ -96,6 +103,10 @@ class Extension(omni.ext.IExt):
                 name="Telekinesis Isaac Sim Server",
                 onclick_action=(ext_id, "ShowIsaacSimServerWindow"),
             ),
+            MenuItemDescription(
+                name="Teaching Tool Bar",
+                onclick_action=(ext_id, "ShowTeachingToolBar"),
+            ),
         ]
 
         add_menu_items(self._menu_items, EXTENSION_TITLE)
@@ -140,6 +151,7 @@ class Extension(omni.ext.IExt):
             self._bridge_server.asset_library_service,
             self._bridge_server.articulation_service,
             self._bridge_server.surface_gripper_service,
+            self._bridge_server.pose_service,
         )
         self._add_mesh_window = AddMeshWindow(
             self._bridge_server.asset_library_service,
@@ -163,6 +175,25 @@ class Extension(omni.ext.IExt):
             description="Show the Telekinesis Isaac Sim Server window",
         )
         self._robot_overlay = RobotOverlay(self._pose_service)
+        self._teaching_tool_bar = TeachingToolBar(
+            MoveToService(self._pose_service, self._bridge_server.articulation_service),
+            self._pose_service,
+        )
+        # Opened by the menu item of the same action id, added above.
+        action_registry.register_action(
+            ext_id,
+            "ShowTeachingToolBar",
+            self._teaching_tool_bar.show,
+            description="Show the Teaching Tool Bar",
+        )
+        self._add_pose_from_joint_positions_window = AddPoseFromJointPositionsWindow(
+            self._pose_service, self._robot_overlay, self._bridge_server.isaacsim_server_client
+        )
+        self._add_pose_from_tcp_window = AddPoseFromTcpWindow(
+            self._pose_service, self._robot_overlay
+        )
+        self._add_tcp_window = AddTcpWindow(self._pose_service)
+        self._convert_to_frame_pose_window = ConvertToFramePoseWindow(self._pose_service)
 
         # Shown at the top of the right-click menu in the Stage panel and viewport. The returned
         # subscription keeps the entry alive; dropping it in on_shutdown removes it.
@@ -200,17 +231,62 @@ class Extension(omni.ext.IExt):
                             ),
                         },
                         {
+                            "name": "Add TCP",
                             "show_fn": self._clicked_prim_is_robot_part,
+                            "onclick_fn": lambda objects: self._add_tcp_window.show(
+                                self._clicked_prim_path(objects)
+                            ),
+                        },
+                        {
+                            # Kit ignores a submenu's show_fn and hides the submenu when none
+                            # of its entries is shown, so each entry decides for itself.
                             "name": {
                                 "Add Pose": [
                                     {
                                         "name": "From Tool",
+                                        "show_fn": self._clicked_robot_has_tool,
                                         "onclick_fn": lambda objects: asyncio.ensure_future(
                                             self._create_pose_from_tool(objects)
                                         ),
                                     },
+                                    {
+                                        "name": "From Joint Positions",
+                                        "show_fn": self._clicked_prim_is_robot_part,
+                                        "onclick_fn": lambda objects: (
+                                            self._add_pose_from_joint_positions_window.show(
+                                                self._clicked_prim_path(objects)
+                                            )
+                                        ),
+                                    },
+                                    {
+                                        "name": "From TCP",
+                                        "show_fn": self._clicked_prim_is_robot_part,
+                                        "onclick_fn": lambda objects: (
+                                            self._add_pose_from_tcp_window.show(
+                                                self._clicked_prim_path(objects)
+                                            )
+                                        ),
+                                    },
                                 ],
                             },
+                        },
+                        {
+                            "name": "Convert to TCP Pose",
+                            "show_fn": lambda objects: self._clicked_poses_convert_to(
+                                objects, ghost=False
+                            ),
+                            "onclick_fn": lambda objects: self._convert_to_frame_pose_window.show(
+                                self._clicked_pose_prim_paths(objects)
+                            ),
+                        },
+                        {
+                            "name": "Convert to Tool Pose",
+                            "show_fn": lambda objects: self._clicked_poses_convert_to(
+                                objects, ghost=True
+                            ),
+                            "onclick_fn": lambda objects: asyncio.ensure_future(
+                                self._convert_poses_to_tool_poses(objects)
+                            ),
                         },
                     ],
                 },
@@ -227,7 +303,12 @@ class Extension(omni.ext.IExt):
         self._add_mesh_window.destroy()
         self._add_camera_window.destroy()
         self._isaacsim_server_window.destroy()
+        self._add_pose_from_joint_positions_window.destroy()
+        self._add_pose_from_tcp_window.destroy()
+        self._add_tcp_window.destroy()
+        self._convert_to_frame_pose_window.destroy()
         self._robot_overlay.destroy()
+        self._teaching_tool_bar.destroy()
         self._pose_service.follow_stage(None)
         self._bridge_stage_event_sub = None
         if getattr(self, "_bridge_server", None) is not None:
@@ -238,6 +319,7 @@ class Extension(omni.ext.IExt):
         action_registry = omni.kit.actions.core.get_action_registry()
         action_registry.deregister_action(self.ext_id, f"CreateUIExtension:{EXTENSION_TITLE}")
         action_registry.deregister_action(self.ext_id, "ShowIsaacSimServerWindow")
+        action_registry.deregister_action(self.ext_id, "ShowTeachingToolBar")
 
         if self._window:
             self._window = None
@@ -333,6 +415,9 @@ class Extension(omni.ext.IExt):
                 self._add_tool_window,
                 self._add_mesh_window,
                 self._add_camera_window,
+                self._add_pose_from_joint_positions_window,
+                self._add_pose_from_tcp_window,
+                self._add_tcp_window,
             ):
                 window.close()
 
@@ -369,6 +454,59 @@ class Extension(omni.ext.IExt):
         reach = "reachable" if pose["reachable"] else "not reachable by the robot"
         notification_manager.post_notification(f"Added pose {pose['prim_path']} ({reach}).")
 
+    async def _convert_poses_to_tool_poses(self, objects: dict):
+        """Turn each right-clicked pose into a pose of the ``tool_base`` TCP for the same
+        joints, shown as a ghost of the tool, as Add Pose ▸ From Tool makes, and select them.
+        A pose that fails stays as it was and the others are still converted; the failures are
+        notified together as a warning that stays until dismissed.
+
+        Args:
+            objects: Kit context-menu payload, as for :meth:`_show_add_asset_window`.
+        """
+        pose_prim_paths = self._clicked_pose_prim_paths(objects)
+        failures = []
+        for pose_prim_path in pose_prim_paths:
+            try:
+                await self._pose_service.convert_pose(
+                    pose_prim_path, TOOL_BASE_TCP_NAME, ghost=True
+                )
+            except HTTPException as error:
+                failures.append(f"Converting {pose_prim_path} failed: {error.detail}")
+        if failures:
+            notification_manager.post_notification(
+                "\n".join(failures),
+                hide_after_timeout=False,
+                status=notification_manager.NotificationStatus.WARNING,
+                button_infos=[notification_manager.NotificationButtonInfo("OK", on_complete=None)],
+            )
+        omni.usd.get_context().get_selection().set_selected_prim_paths(pose_prim_paths, True)
+
+    @staticmethod
+    def _clicked_pose_prim_paths(objects: dict) -> list[str]:
+        """Return the paths of the poses the right-clicked prims in a Kit context-menu payload
+        are or lie in, such as a frame pose's arrows, each once and in the payload's order."""
+        stage = omni.usd.get_context().get_stage()
+        pose_prim_paths = []
+        for prim in objects.get("prim_list") or []:
+            prim_path = prim.GetPath() if isinstance(prim, Usd.Prim) else Sdf.Path(str(prim))
+            for ancestor_path in prim_path.GetAncestorsRange():
+                if stage.GetPrimAtPath(ancestor_path).HasAttribute(POSE_REACHABLE_ATTRIBUTE):
+                    if ancestor_path.pathString not in pose_prim_paths:
+                        pose_prim_paths.append(ancestor_path.pathString)
+                    break
+        return pose_prim_paths
+
+    @staticmethod
+    def _clicked_poses_convert_to(objects: dict, ghost: bool) -> bool:
+        """Return whether the right-clicked prims in a Kit context-menu payload offer converting
+        their poses to ghosts, when ``ghost``, or to frames otherwise: always for several poses,
+        and for a single pose when it is shown the other way."""
+        pose_prim_paths = Extension._clicked_pose_prim_paths(objects)
+        stage = omni.usd.get_context().get_stage()
+        return len(pose_prim_paths) > 1 or any(
+            stage.GetPrimAtPath(path).IsA(UsdGeom.Mesh) != ghost for path in pose_prim_paths
+        )
+
     @staticmethod
     def _clicked_prim_path(objects: dict) -> str:
         """Return the path of the right-clicked prim in a Kit context-menu payload.
@@ -386,18 +524,47 @@ class Extension(omni.ext.IExt):
         return str(prim_list[0])
 
     @staticmethod
-    def _clicked_prim_is_robot_part(objects: dict) -> bool:
-        """Return whether the right-clicked prim in a Kit context-menu payload is part of a robot.
+    def _clicked_robot_prim_path(objects: dict) -> str | None:
+        """Return the path of the robot the right-clicked prim in a Kit context-menu payload is
+        part of, or ``None`` when it is part of no robot.
 
-        That is the robot prim, which stores its Synapse class name, or a prim under it, or a
-        robot's assembly Xform from Add Robot and anything in it, such as the robot's tool. Read
-        from the stage only, since Kit asks this synchronously every time the menu opens.
+        A robot part is the robot prim, which stores its Synapse class name, or a prim under it,
+        or a robot's assembly Xform from Add Robot and anything in it, such as the robot's tool;
+        the nearest of them decides. Read from the stage only, since Kit asks this synchronously
+        every time the menu opens.
         """
         stage = omni.usd.get_context().get_stage()
-        return any(
-            stage.GetPrimAtPath(ancestor_path).HasAttribute(ROBOT_CLASS_NAME_ATTRIBUTE)
-            or stage.GetPrimAtPath(ancestor_path).HasRelationship(ASSEMBLY_ROBOT_RELATIONSHIP)
-            for ancestor_path in Sdf.Path(Extension._clicked_prim_path(objects)).GetAncestorsRange()
+        for ancestor_path in Sdf.Path(Extension._clicked_prim_path(objects)).GetAncestorsRange():
+            ancestor = stage.GetPrimAtPath(ancestor_path)
+            if ancestor.HasAttribute(ROBOT_CLASS_NAME_ATTRIBUTE):
+                return ancestor_path.pathString
+            if ancestor.HasRelationship(ASSEMBLY_ROBOT_RELATIONSHIP):
+                robot_targets = ancestor.GetRelationship(ASSEMBLY_ROBOT_RELATIONSHIP).GetTargets()
+                if robot_targets:
+                    return robot_targets[0].pathString
+        return None
+
+    @staticmethod
+    def _clicked_prim_is_robot_part(objects: dict) -> bool:
+        """Return whether the right-clicked prim in a Kit context-menu payload is part of a
+        robot, as :meth:`_clicked_robot_prim_path` defines it."""
+        return Extension._clicked_robot_prim_path(objects) is not None
+
+    def _clicked_robot_has_tool(self, objects: dict) -> bool:
+        """Return whether the right-clicked prim in a Kit context-menu payload is part of a robot
+        carrying a tool added with Add Tool.
+
+        Read without awaiting, since Kit asks this synchronously every time the menu opens: a
+        robot the bridge has not registered yet, such as one of a stage saved before the bridge
+        stored device ids, counts as carrying none until it is first used.
+        """
+        robot_prim_path = self._clicked_robot_prim_path(objects)
+        if robot_prim_path is None:
+            return False
+        articulation_service = self._bridge_server.articulation_service
+        robot_id = articulation_service.find_device_id(robot_prim_path)
+        return (
+            robot_id is not None and articulation_service.find_tool_on_robot(robot_id) is not None
         )
 
     def _on_stage_event(self, event):
