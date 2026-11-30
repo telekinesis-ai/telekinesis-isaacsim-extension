@@ -43,8 +43,10 @@ from .dependencies import (
     get_lightbeam_service,
     get_pose_service,
     get_prim_service,
+    get_simulation_service,
     get_stage_service,
     get_surface_gripper_service,
+    get_viewport_service,
 )
 from .models import (
     AddToSceneRequest,
@@ -869,53 +871,6 @@ async def update_stage_units(units: StageUnits, stage_service=Depends(get_stage_
     stage_service.update_units(units.meters_per_unit)
 
 
-@stage.patch("/simulation/timeline/{action}", summary="Timeline Action")
-async def timeline_action(action: TimelineAction, stage_service=Depends(get_stage_service)):
-    """Drive the simulation timeline: play / pause / stop."""
-    stage_service.timeline_action(action)
-
-
-@stage.get("/simulation", summary="Simulation State")
-async def simulation_state(stage_service=Depends(get_stage_service)):
-    """Current timeline state: ``playing`` / ``paused`` / ``stopped``."""
-    return stage_service.simulation_state()
-
-
-@stage.get("/simulation/speed", summary="Get Simulation Speed")
-async def get_simulation_speed(
-    key: list[str] = Query(default=[]), measure: bool = True, stage_service=Depends(get_stage_service)
-):
-    """What decides how fast the simulation runs, and the speed measured over up to one second.
-
-    Returns the application's run-loop, player and renderer settings (plus any
-    setting path given as ``key``), the timeline's time codes per second, each
-    physics scene's steps per second, whether the viewport renders, ``update_hz``
-    and ``simulation_rate`` (simulated seconds per second; null unless playing).
-    ``measure=false`` skips the measurement: the call returns at once and both
-    are null.
-    """
-    return await stage_service.simulation_speed(key, measure)
-
-
-@stage.put("/simulation/speed", summary="Set Simulation Speed")
-async def set_simulation_speed(
-    req: SimulationSpeedRequest, measure: bool = True, stage_service=Depends(get_stage_service)
-):
-    """Change run-loop, player or renderer settings, the timeline rate, the physics
-    step rate or viewport rendering; fields left out are not touched.
-
-    Physics steps apply on the next play. Stage changes are not saved; settings
-    under ``/persistent/`` survive a restart. Returns the state as the GET does;
-    ``measure=false`` returns it at once, without the measured speed.
-    422 for a setting path outside the allowed ones, 409 for a stage change with
-    no stage open.
-    """
-    await stage_service.set_simulation_speed(
-        req.settings, req.time_codes_per_second, req.physics_steps_per_second, req.viewport_updates
-    )
-    return await stage_service.simulation_speed(measure=measure)
-
-
 @stage.put("/physics/solve_articulation_contact_last", summary="Set Articulation Contact Order")
 async def set_solve_articulation_contact_last(
     req: SetEnabledRequest, stage_service=Depends(get_stage_service)
@@ -939,16 +894,6 @@ async def set_cpu_simulation(stage_service=Depends(get_stage_service)):
     await stage_service.set_cpu_simulation()
 
 
-@stage.put("/viewport/guides", summary="Set Guides Visible")
-async def set_guides_visible(req: SetEnabledRequest, stage_service=Depends(get_stage_service)):
-    """Show or hide guide-purpose prims (e.g. colliders' guide meshes) in the viewport.
-
-    Same as Display > Show By Purpose > Guide: applies to every guide prim and persists
-    across Isaac Sim restarts.
-    """
-    stage_service.set_guides_visible(req.enabled)
-
-
 @stage.get("/configuration", summary="Export Configuration")
 async def export_configuration():
     """Mirrored from the spec; not yet implemented."""
@@ -959,6 +904,88 @@ async def export_configuration():
 async def import_configuration():
     """Mirrored from the spec; not yet implemented."""
     not_implemented()
+
+
+simulation = APIRouter(prefix="/simulation", tags=["simulation"])
+
+
+@simulation.get("", summary="Simulation State")
+async def simulation_state(simulation_service=Depends(get_simulation_service)):
+    """Current timeline state: ``playing`` / ``paused`` / ``stopped``."""
+    return simulation_service.simulation_state()
+
+
+@simulation.patch("/timeline/{action}", summary="Timeline Action")
+async def timeline_action(
+    action: TimelineAction, simulation_service=Depends(get_simulation_service)
+):
+    """Drive the simulation timeline: play / pause / stop."""
+    simulation_service.timeline_action(action)
+
+
+@simulation.get("/speed", summary="Get Simulation Speed")
+async def get_simulation_speed(
+    key: list[str] = Query(default=[]),
+    measure: bool = True,
+    simulation_service=Depends(get_simulation_service),
+):
+    """What decides how fast the simulation runs, and the speed measured over up to one second.
+
+    Returns the application's run-loop, player and renderer settings (plus any
+    setting path given as ``key``), the timeline's time codes per second, each
+    physics scene's steps per second, whether the viewport renders, ``update_hz``
+    and ``simulation_rate`` (simulated seconds per second; null unless playing).
+    ``measure=false`` skips the measurement: the call returns at once and both
+    are null.
+    """
+    return await simulation_service.simulation_speed(key, measure)
+
+
+@simulation.put("/speed", summary="Set Simulation Speed")
+async def set_simulation_speed(
+    req: SimulationSpeedRequest,
+    measure: bool = True,
+    simulation_service=Depends(get_simulation_service),
+):
+    """Change run-loop, player or renderer settings, the frame rate, the timeline
+    rate, the physics step rate or viewport rendering; fields left out are not touched.
+
+    ``frames_per_second`` sets every clock that paces a frame (run-loop rate limit,
+    timeline rate, physics minimum frame rate, loop runner step) to that rate, so
+    the simulation runs in real time while Isaac Sim reaches it.
+    ``time_codes_per_second`` then sets the timeline rate alone: below the frame
+    rate the simulation runs faster than real time, above it slower. Application
+    settings last until Isaac Sim closes, and those under ``/persistent/`` survive a
+    restart. The timeline rate and physics step rate are authored on the open stage
+    and not saved; physics steps apply on the next play.
+    Returns the state as the GET does; ``measure=false`` returns it at once,
+    without the measured speed. 422 for a setting path outside the allowed ones;
+    409 for a stage change with no stage open, or for ``viewport_updates`` with no
+    active viewport.
+    """
+    await simulation_service.set_simulation_speed(
+        settings=req.settings,
+        time_codes_per_second=req.time_codes_per_second,
+        frames_per_second=req.frames_per_second,
+        physics_steps_per_second=req.physics_steps_per_second,
+        viewport_updates=req.viewport_updates,
+    )
+    return await simulation_service.simulation_speed(measure=measure)
+
+
+viewport = APIRouter(prefix="/viewport", tags=["viewport"])
+
+
+@viewport.put("/guides", summary="Set Guides Visible")
+async def set_guides_visible(
+    req: SetEnabledRequest, viewport_service=Depends(get_viewport_service)
+):
+    """Show or hide guide-purpose prims (e.g. colliders' guide meshes) in the viewport.
+
+    Same as Display > Show By Purpose > Guide: applies to every guide prim and persists
+    across Isaac Sim restarts.
+    """
+    viewport_service.set_guides_visible(req.enabled)
 
 
 prims = APIRouter(prefix="/prims", tags=["prims"])
@@ -2442,6 +2469,8 @@ ALL_ROUTERS = (
     lightbeams,
     general,
     stage,
+    simulation,
+    viewport,
     prims,
     asset_library,
     nucleus,

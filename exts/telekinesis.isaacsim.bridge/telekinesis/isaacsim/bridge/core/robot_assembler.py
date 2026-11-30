@@ -549,7 +549,12 @@ def define_tcp_marker(stage, marker_path, offset):
             # The head's base disc covers the open end of the shaft.
             faces = (
                 (base, shaft_start_ring + j, shaft_start_ring + i),
-                (shaft_start_ring + i, shaft_start_ring + j, shaft_end_ring + j, shaft_end_ring + i),
+                (
+                    shaft_start_ring + i,
+                    shaft_start_ring + j,
+                    shaft_end_ring + j,
+                    shaft_end_ring + i,
+                ),
                 (head_center, head_ring + j, head_ring + i),
                 (head_ring + i, head_ring + j, tip),
             )

@@ -117,12 +117,12 @@ def get_tcp_in_tool0(robot: universal_robots.UniversalRobotsUR10E, pose: dict) -
         pose: A reachable pose from GET /teaching/poses.
     """
     joints = [math.degrees(position) for position in pose["joint_positions"]]
-    base_T_tool0 = tfutils.pose_to_transformation_matrix(
+    base_to_tool0 = tfutils.pose_to_transformation_matrix(
         robot.forward_kinematics(joints, robot.default_tcp), "deg"
     )
-    base_T_tcp = tfutils.pose_to_transformation_matrix(pose["pose"], "deg")
-    tool0_T_tcp = tfutils.invert_transformation_matrix(base_T_tool0) @ base_T_tcp
-    return [float(value) for value in tfutils.transformation_matrix_to_pose(tool0_T_tcp, "deg")]
+    base_to_tcp = tfutils.pose_to_transformation_matrix(pose["pose"], "deg")
+    tool0_to_tcp = tfutils.invert_transformation_matrix(base_to_tool0) @ base_to_tcp
+    return [float(value) for value in tfutils.transformation_matrix_to_pose(tool0_to_tcp, "deg")]
 
 
 def add_taught_tcps(

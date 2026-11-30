@@ -60,7 +60,7 @@ async def listen_again(server, host, port):
 
 
 async def keep_listening(get_server, host, port, log=print, interval=1.0):
-    """Reopen ``host:port`` whenever the uvicorn server ``get_server()`` returns has stopped listening.
+    """Reopen ``host:port`` whenever the server from ``get_server()`` has stopped listening.
 
     Checks every ``interval`` seconds for as long as ``get_server()`` returns a
     server, and returns once it returns ``None``. A server that has not started yet,
@@ -79,9 +79,12 @@ async def keep_listening(get_server, host, port, log=print, interval=1.0):
         try:
             await listen_again(server, host, port)
         except OSError as error:
-            log(f"[bridge] the server stopped listening on {host}:{port} and could not listen again: {error}")
+            log(
+                f"[bridge] the server stopped listening on {host}:{port} and could not listen "
+                f"again: {error}"
+            )
         else:
             log(
-                f"[bridge] the server had stopped listening on {host}:{port} (a failed accept closes "
-                "the socket on Windows); listening again."
+                f"[bridge] the server had stopped listening on {host}:{port} "
+                "(a failed accept closes the socket on Windows); listening again."
             )

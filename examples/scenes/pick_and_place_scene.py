@@ -253,9 +253,7 @@ def create_tool_base_tcp(stage: Usd.Stage) -> None:
     tcp.AddTranslateOp().Set(offset.GetTranslation())
     tcp.AddRotateXYZOp().Set(
         Gf.Vec3f(
-            offset.GetRotation().Decompose(
-                Gf.Vec3d.XAxis(), Gf.Vec3d.YAxis(), Gf.Vec3d.ZAxis()
-            )
+            offset.GetRotation().Decompose(Gf.Vec3d.XAxis(), Gf.Vec3d.YAxis(), Gf.Vec3d.ZAxis())
         )
     )
     tcp.MakeInvisible()
@@ -303,9 +301,7 @@ def create_taught_poses(stage: Usd.Stage) -> None:
 
         pose_prim = pose_mesh.GetPrim()
         pose_prim.CreateRelationship(POSE_ROBOT_RELATIONSHIP).SetTargets([Sdf.Path(ROBOT_PATH)])
-        pose_prim.CreateAttribute(POSE_TCP_ATTRIBUTE, Sdf.ValueTypeNames.String).Set(
-            TOOL_BASE_TCP
-        )
+        pose_prim.CreateAttribute(POSE_TCP_ATTRIBUTE, Sdf.ValueTypeNames.String).Set(TOOL_BASE_TCP)
         pose_prim.CreateAttribute(POSE_IN_BASE_FRAME_ATTRIBUTE, Sdf.ValueTypeNames.DoubleArray).Set(
             taught_pose["pose"]
         )

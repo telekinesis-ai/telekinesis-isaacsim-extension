@@ -318,10 +318,20 @@ class SimulationSpeedRequest(BaseModel):
     ``/app/asyncRendering``, ``/app/omni.usd/asyncHandshake``,
     ``/omni/replicator/asyncRendering``, ``/exts/isaacsim.core.throttling/``,
     ``/rtx/rendermode`` and ``/persistent/simulation/`` are accepted.
+
+    ``frames_per_second`` runs the application at most that many frames per second
+    of wall clock, each frame advancing the simulation by one over that many
+    seconds, so the simulation runs in real time while Isaac Sim keeps up. With
+    ``physics_steps_per_second`` a multiple of it, each frame takes that many
+    physics steps over the frame rate. ``time_codes_per_second`` sets the
+    timeline's rate alone, after ``frames_per_second``: each frame advances the
+    simulation by one over it, so a rate below the frame rate runs faster than
+    real time and one above it slower.
     """
 
     settings: dict[str, bool | int | float | str] | None = None
     time_codes_per_second: float | None = Field(None, gt=0)
+    frames_per_second: int | None = Field(None, gt=0)
     physics_steps_per_second: int | None = Field(None, gt=0)
     viewport_updates: bool | None = None
 
@@ -357,7 +367,7 @@ class StageUnits(BaseModel):
 
 
 class TimelineAction(str, Enum):
-    """Allowed values for PATCH /stage/simulation/timeline/{action}."""
+    """Allowed values for PATCH /simulation/timeline/{action}."""
 
     # Lowercase on purpose: these are str Enum members, so the member name IS the
     # wire value -- UPPER_CASE would mean the JSON value on the wire is uppercase too.

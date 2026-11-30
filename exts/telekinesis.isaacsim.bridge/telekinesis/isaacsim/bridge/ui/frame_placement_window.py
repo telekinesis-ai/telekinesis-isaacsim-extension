@@ -103,9 +103,7 @@ class FramePlacementWindow(abc.ABC):
         """
 
     @abc.abstractmethod
-    async def load_robot(
-        self, robot_part_prim_path: str
-    ) -> tuple[str, str, models.Transformation]:
+    async def load_robot(self, robot_part_prim_path: str) -> tuple[str, str, models.Transformation]:
         """Find the robot ``robot_part_prim_path`` is part of and fill the window's own rows.
 
         Called each time the window is opened, before it is shown.

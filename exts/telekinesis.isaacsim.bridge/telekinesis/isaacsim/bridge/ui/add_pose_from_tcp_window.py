@@ -69,9 +69,7 @@ class AddPoseFromTcpWindow(FramePlacementWindow):
             add_flourish=False,
         )
 
-    async def load_robot(
-        self, robot_part_prim_path: str
-    ) -> tuple[str, str, models.Transformation]:
+    async def load_robot(self, robot_part_prim_path: str) -> tuple[str, str, models.Transformation]:
         """Find the robot, its tool, base frame and TCPs, pick the TCP the window was opened on
         or the default TCP, and start the frame where that TCP stands now."""
         robot_prim_path, tool_prim_path = await self._pose_service.find_robot_and_tool(

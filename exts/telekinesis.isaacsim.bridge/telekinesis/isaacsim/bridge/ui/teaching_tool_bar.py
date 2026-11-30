@@ -21,6 +21,7 @@ from ..comm.services.poses import (
     POSE_TCP_ATTRIBUTE,
     PoseService,
 )
+from . import add_asset_window
 
 # Layout of the tool bar: the share of the viewport's height it takes when
 # docked under it, its row height, and the widths of its fields and icon buttons, in pixels.
@@ -33,6 +34,8 @@ MOVE_TO_BUTTON_WIDTH = 90
 SETTINGS_FIELD_WIDTH = 120
 # Grey of secondary text, as omni.ui's 0xAABBGGRR.
 SECONDARY_TEXT_COLOR = 0xFF9E9E9E
+# Dark label on the Move to button, which white text is hard to read on.
+MOVE_TO_TEXT_COLOR = 0xFF1E1E1E
 SETTINGS_ICON = "${glyphs}/cog.svg"
 # The Follow button's icon while following and while not.
 FOLLOWING_ICON = "${glyphs}/link.svg"
@@ -261,6 +264,15 @@ class TeachingToolBar:
             height=ui.Fraction(1),
             mouse_pressed_fn=lambda x, y, button, modifier: self._start_move_to(pose_path),
             mouse_released_fn=lambda x, y, button, modifier: self._stop_move_to(),
+            # Every state is given, so Kit's theme does not turn the button grey on hover or press.
+            style={
+                "Button": {"background_color": add_asset_window.ACCENT_COLOR},
+                "Button:hovered": {"background_color": add_asset_window.ACCENT_COLOR},
+                "Button:pressed": {"background_color": add_asset_window.ACCENT_COLOR},
+                "Button:disabled": {"background_color": add_asset_window.HINT_BACKGROUND_COLOR},
+                "Button.Label": {"color": MOVE_TO_TEXT_COLOR},
+                "Button.Label:disabled": {"color": SECONDARY_TEXT_COLOR},
+            },
             tooltip="Hold to move the robot to the pose; release to stop it where it is",
         )
         self._follow_button = ui.Button(

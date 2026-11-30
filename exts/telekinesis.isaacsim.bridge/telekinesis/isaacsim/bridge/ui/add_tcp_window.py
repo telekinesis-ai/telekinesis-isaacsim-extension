@@ -28,9 +28,10 @@ class AddTcpWindow(FramePlacementWindow):
     **Add** creates the TCP as an Xform named after the Name field under the default TCP frame
     and closes the window; when adding fails, the window stays open. Once the window is closed,
     the TCP can be selected and moved with Kit's gizmo or the Property window, and right-clicking
-    it offers Add Pose for that TCP. The Telekinesis Isaac Sim Server gets the robot's TCPs when the robot is
-    loaded there, and again whenever one changes; adding a TCP needs the server only for a robot
-    that stores no default TCP yet. Failures are notified as warnings that stay until dismissed.
+    it offers Add Pose for that TCP. The Telekinesis Isaac Sim Server gets the robot's TCPs when
+    the robot is loaded there, and again whenever one changes; adding a TCP needs the server
+    only for a robot that stores no default TCP yet. Failures are notified as warnings that stay
+    until dismissed.
 
     The preview is authored only in the stage's session layer, under :data:`TCP_PREVIEW_PATH`,
     so it is never saved and never marks the stage modified; the Stage window does not list it
@@ -58,9 +59,7 @@ class AddTcpWindow(FramePlacementWindow):
             )
             self._name_model = ui.StringField().model
 
-    async def load_robot(
-        self, robot_part_prim_path: str
-    ) -> tuple[str, str, models.Transformation]:
+    async def load_robot(self, robot_part_prim_path: str) -> tuple[str, str, models.Transformation]:
         """Find the robot and its default TCP, and start with Name at ``custom_tcp`` and the
         offset at zero."""
         robot_prim_path, default_tcp_prim_path = await self._pose_service.find_default_tcp(
