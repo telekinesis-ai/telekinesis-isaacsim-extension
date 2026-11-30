@@ -7,7 +7,7 @@ application settings, not stage data, so they apply to whatever stage is open.
 """
 
 
-class ViewportService:
+class ViewportService:  # pylint: disable=too-few-public-methods
     """Change how the viewport displays the stage."""
 
     def set_guides_visible(self, visible: bool) -> None:

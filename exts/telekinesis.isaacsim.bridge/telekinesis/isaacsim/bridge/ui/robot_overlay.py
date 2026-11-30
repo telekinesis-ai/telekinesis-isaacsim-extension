@@ -28,9 +28,9 @@ class RobotOverlay:
     drawn with every link where the pose's stored solution puts it, so the arm visibly reaches
     the pose; it follows the pose when the pose is solved again, e.g. while it is dragged. For a
     frame pose, which shows only arrows, the robot's tool is drawn with it; a ghost pose shows
-    the tool itself. It is hidden while the pose is unreachable and whenever no single pose is selected. Each link
-    is the link's own visible meshes merged into one, in the see-through blue of the Add window
-    previews.
+    the tool itself. It is hidden while the pose is unreachable and whenever no single pose is
+    selected. Each link is the link's own visible meshes merged into one, in the see-through blue
+    of the Add window previews.
 
     While joint positions are shown with :meth:`show_joint_positions`, the robot and its tool
     are drawn at them instead, whatever is selected, until :meth:`stop_showing_joint_positions`.
@@ -144,9 +144,7 @@ class RobotOverlay:
                     # A ghost pose is the tool already; a frame pose is only arrows.
                     pose_prim = omni.usd.get_context().get_stage().GetPrimAtPath(pose_path)
                     if result is not None and pose_prim and not pose_prim.IsA(UsdGeom.Mesh):
-                        _, tool_prim_path = await self._pose_service.find_robot_and_tool(
-                            result[0]
-                        )
+                        _, tool_prim_path = await self._pose_service.find_robot_and_tool(result[0])
                 else:
                     result = None
             except HTTPException as error:

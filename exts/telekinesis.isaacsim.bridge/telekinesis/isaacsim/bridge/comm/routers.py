@@ -910,7 +910,9 @@ async def simulation_state(simulation_service=Depends(get_simulation_service)):
 
 
 @simulation.patch("/timeline/{action}", summary="Timeline Action")
-async def timeline_action(action: TimelineAction, simulation_service=Depends(get_simulation_service)):
+async def timeline_action(
+    action: TimelineAction, simulation_service=Depends(get_simulation_service)
+):
     """Drive the simulation timeline: play / pause / stop."""
     simulation_service.timeline_action(action)
 
@@ -960,7 +962,9 @@ viewport = APIRouter(prefix="/viewport", tags=["viewport"])
 
 
 @viewport.put("/guides", summary="Set Guides Visible")
-async def set_guides_visible(req: SetEnabledRequest, viewport_service=Depends(get_viewport_service)):
+async def set_guides_visible(
+    req: SetEnabledRequest, viewport_service=Depends(get_viewport_service)
+):
     """Show or hide guide-purpose prims (e.g. colliders' guide meshes) in the viewport.
 
     Same as Display > Show By Purpose > Guide: applies to every guide prim and persists

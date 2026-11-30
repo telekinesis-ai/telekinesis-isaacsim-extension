@@ -1,5 +1,5 @@
 # Changelog
-## [0.11.2] - 2026-11-24
+## [0.12.0] - 2026-11-30
 ### Changed
 - The routes that change no stage data moved out of `/stage`; the old paths are removed:
   `PATCH /stage/simulation/timeline/{action}` is `PATCH /simulation/timeline/{action}`,

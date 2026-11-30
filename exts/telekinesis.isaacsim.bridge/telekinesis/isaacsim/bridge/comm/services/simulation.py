@@ -117,11 +117,17 @@ class SimulationService:
             for prim in stage.Traverse():
                 if prim.IsA(UsdPhysics.Scene):
                     attr = PhysxSchema.PhysxSceneAPI(prim).GetTimeStepsPerSecondAttr()
-                    steps[str(prim.GetPath())] = attr.Get() if attr and attr.HasAuthoredValue() else None
+                    steps[str(prim.GetPath())] = (
+                        attr.Get() if attr and attr.HasAuthoredValue() else None
+                    )
         viewport = self._active_viewport()
         app = omni.kit.app.get_app()
         playing = timeline.is_playing()
-        updates, started, simulated = 0, time.perf_counter(), SimulationManager.get_simulation_time()
+        updates, started, simulated = (
+            0,
+            time.perf_counter(),
+            SimulationManager.get_simulation_time(),
+        )
         while measure and updates < 30 and time.perf_counter() - started < 1.0:
             await app.next_update_async()
             updates += 1
@@ -135,7 +141,9 @@ class SimulationService:
             "timeline": self.simulation_state()["timeline"],
             "update_hz": updates / elapsed if elapsed > 0 else None,
             # simulated time restarts from zero on play: a negative step is not a rate
-            "simulation_rate": advanced / elapsed if playing and elapsed > 0 and advanced >= 0 else None,
+            "simulation_rate": advanced / elapsed
+            if playing and elapsed > 0 and advanced >= 0
+            else None,
         }
 
     async def set_simulation_speed(
@@ -163,7 +171,9 @@ class SimulationService:
         import omni.timeline
         from pxr import PhysxSchema, UsdPhysics
 
-        refused = [key for key in (settings or {}) if not key.startswith(self.SPEED_SETTING_PREFIXES)]
+        refused = [
+            key for key in (settings or {}) if not key.startswith(self.SPEED_SETTING_PREFIXES)
+        ]
         if refused:
             raise HTTPException(
                 status_code=422,
@@ -179,7 +189,9 @@ class SimulationService:
             # The timeline keeps its own copy of this one and writes it back to the
             # setting on every play, so the setting alone comes back on the next play.
             timeline = omni.timeline.get_timeline_interface()
-            set_fast_mode = getattr(timeline, "set_play_every_frame", None) or timeline.set_fast_mode
+            set_fast_mode = (
+                getattr(timeline, "set_play_every_frame", None) or timeline.set_fast_mode
+            )
             set_fast_mode(bool(fast_mode))
         if time_codes_per_second is not None:
             omni.timeline.get_timeline_interface().set_time_codes_per_second(time_codes_per_second)
@@ -188,7 +200,9 @@ class SimulationService:
             if not scenes:
                 scenes = [UsdPhysics.Scene.Define(stage, "/physicsScene").GetPrim()]
             for prim in scenes:
-                PhysxSchema.PhysxSceneAPI.Apply(prim).CreateTimeStepsPerSecondAttr().Set(physics_steps_per_second)
+                PhysxSchema.PhysxSceneAPI.Apply(prim).CreateTimeStepsPerSecondAttr().Set(
+                    physics_steps_per_second
+                )
         if viewport_updates is not None:
             viewport = self._active_viewport()
             if viewport is None:
