@@ -1,6 +1,11 @@
 # Changelog
 ## [0.11.2] - 2026-11-24
 ### Changed
+- The routes that change no stage data moved out of `/stage`; the old paths are removed:
+  `PATCH /stage/simulation/timeline/{action}` is `PATCH /simulation/timeline/{action}`,
+  `GET /stage/simulation` is `GET /simulation`, and `PUT /stage/viewport/guides` is
+  `PUT /viewport/guides`. Bodies and responses are unchanged. The `/stage/physics/...` routes,
+  which author the stage's physics scenes, stay.
 - **Add Pose ▸ From Tool** teaches the tool's base instead of the default TCP: the pose places
   the robot's `tool_base` TCP and its ghost's origin is the tool base. With the Synapse robot's
   `active_tcp` set to `tool_base`, a tool that sits differently on the real flange is corrected
@@ -40,10 +45,10 @@
   (Surface, Prim or Grid) selected in the viewport's snap toolbar, dragging its center square
   moves the placement to what the provider finds under the cursor, turned to the surface when
   Conform to target is on. Dragging an axis or a plane does not snap.
-- `GET /stage/simulation/speed` reports what decides how fast the simulation runs: the run-loop,
+- `GET /simulation/speed` reports what decides how fast the simulation runs: the run-loop,
   player and renderer settings, the timeline's time codes per second, each physics scene's steps
   per second and whether the viewport renders, with `update_hz` and `simulation_rate` (simulated
-  seconds per second of wall clock) measured over up to one second. `PUT /stage/simulation/speed`
+  seconds per second of wall clock) measured over up to one second. `PUT /simulation/speed`
   changes them: the run-loop, player, renderer, asynchronous rendering, play-time throttling and
   render mode settings, the timeline rate, the physics step rate and viewport rendering.
   Both take `measure=false` to return at once without the measured speed.

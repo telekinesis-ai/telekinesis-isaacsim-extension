@@ -7228,171 +7228,6 @@
         }
       }
     },
-    "/stage/simulation/timeline/{action}": {
-      "patch": {
-        "tags": [
-          "stage"
-        ],
-        "summary": "Timeline Action",
-        "description": "Drive the simulation timeline: play / pause / stop.",
-        "operationId": "timeline_action_stage_simulation_timeline__action__patch",
-        "parameters": [
-          {
-            "name": "action",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "$ref": "#/components/schemas/TimelineAction"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {}
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/stage/simulation": {
-      "get": {
-        "tags": [
-          "stage"
-        ],
-        "summary": "Simulation State",
-        "description": "Current timeline state: ``playing`` / ``paused`` / ``stopped``.",
-        "operationId": "simulation_state_stage_simulation_get",
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {}
-              }
-            }
-          }
-        }
-      }
-    },
-    "/stage/simulation/speed": {
-      "get": {
-        "tags": [
-          "stage"
-        ],
-        "summary": "Get Simulation Speed",
-        "description": "What decides how fast the simulation runs, and the speed measured over up to one second.\n\nReturns the application's run-loop, player and renderer settings (plus any\nsetting path given as ``key``), the timeline's time codes per second, each\nphysics scene's steps per second, whether the viewport renders, ``update_hz``\nand ``simulation_rate`` (simulated seconds per second; null unless playing).\n``measure=false`` skips the measurement: the call returns at once and both\nare null.",
-        "operationId": "get_simulation_speed_stage_simulation_speed_get",
-        "parameters": [
-          {
-            "name": "key",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "array",
-              "items": {
-                "type": "string"
-              },
-              "default": [],
-              "title": "Key"
-            }
-          },
-          {
-            "name": "measure",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "boolean",
-              "default": true,
-              "title": "Measure"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {}
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        }
-      },
-      "put": {
-        "tags": [
-          "stage"
-        ],
-        "summary": "Set Simulation Speed",
-        "description": "Change run-loop, player or renderer settings, the timeline rate, the physics\nstep rate or viewport rendering; fields left out are not touched.\n\nPhysics steps apply on the next play. Stage changes are not saved; settings\nunder ``/persistent/`` survive a restart. Returns the state as the GET does;\n``measure=false`` returns it at once, without the measured speed.\n422 for a setting path outside the allowed ones, 409 for a stage change with\nno stage open.",
-        "operationId": "set_simulation_speed_stage_simulation_speed_put",
-        "parameters": [
-          {
-            "name": "measure",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "boolean",
-              "default": true,
-              "title": "Measure"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/SimulationSpeedRequest"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {}
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
     "/stage/physics/solve_articulation_contact_last": {
       "put": {
         "tags": [
@@ -7453,46 +7288,6 @@
         }
       }
     },
-    "/stage/viewport/guides": {
-      "put": {
-        "tags": [
-          "stage"
-        ],
-        "summary": "Set Guides Visible",
-        "description": "Show or hide guide-purpose prims (e.g. colliders' guide meshes) in the viewport.\n\nSame as Display > Show By Purpose > Guide: applies to every guide prim and persists\nacross Isaac Sim restarts.",
-        "operationId": "set_guides_visible_stage_viewport_guides_put",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/SetEnabledRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {}
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
     "/stage/configuration": {
       "get": {
         "tags": [
@@ -7525,6 +7320,211 @@
             "content": {
               "application/json": {
                 "schema": {}
+              }
+            }
+          }
+        }
+      }
+    },
+    "/simulation": {
+      "get": {
+        "tags": [
+          "simulation"
+        ],
+        "summary": "Simulation State",
+        "description": "Current timeline state: ``playing`` / ``paused`` / ``stopped``.",
+        "operationId": "simulation_state_simulation_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        }
+      }
+    },
+    "/simulation/timeline/{action}": {
+      "patch": {
+        "tags": [
+          "simulation"
+        ],
+        "summary": "Timeline Action",
+        "description": "Drive the simulation timeline: play / pause / stop.",
+        "operationId": "timeline_action_simulation_timeline__action__patch",
+        "parameters": [
+          {
+            "name": "action",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/TimelineAction"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/simulation/speed": {
+      "get": {
+        "tags": [
+          "simulation"
+        ],
+        "summary": "Get Simulation Speed",
+        "description": "What decides how fast the simulation runs, and the speed measured over up to one second.\n\nReturns the application's run-loop, player and renderer settings (plus any\nsetting path given as ``key``), the timeline's time codes per second, each\nphysics scene's steps per second, whether the viewport renders, ``update_hz``\nand ``simulation_rate`` (simulated seconds per second; null unless playing).\n``measure=false`` skips the measurement: the call returns at once and both\nare null.",
+        "operationId": "get_simulation_speed_simulation_speed_get",
+        "parameters": [
+          {
+            "name": "key",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "default": [],
+              "title": "Key"
+            }
+          },
+          {
+            "name": "measure",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": true,
+              "title": "Measure"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "simulation"
+        ],
+        "summary": "Set Simulation Speed",
+        "description": "Change run-loop, player or renderer settings, the timeline rate, the physics\nstep rate or viewport rendering; fields left out are not touched.\n\nApplication settings last until Isaac Sim closes, and those under\n``/persistent/`` survive a restart. The timeline rate and physics step rate are\nauthored on the open stage and not saved; physics steps apply on the next play.\nReturns the state as the GET does; ``measure=false`` returns it at once,\nwithout the measured speed. 422 for a setting path outside the allowed ones;\n409 for a stage change with no stage open, or for ``viewport_updates`` with no\nactive viewport.",
+        "operationId": "set_simulation_speed_simulation_speed_put",
+        "parameters": [
+          {
+            "name": "measure",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": true,
+              "title": "Measure"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SimulationSpeedRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/viewport/guides": {
+      "put": {
+        "tags": [
+          "viewport"
+        ],
+        "summary": "Set Guides Visible",
+        "description": "Show or hide guide-purpose prims (e.g. colliders' guide meshes) in the viewport.\n\nSame as Display > Show By Purpose > Guide: applies to every guide prim and persists\nacross Isaac Sim restarts.",
+        "operationId": "set_guides_visible_viewport_guides_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetEnabledRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
               }
             }
           }
@@ -10819,7 +10819,7 @@
           "stop"
         ],
         "title": "TimelineAction",
-        "description": "Allowed values for PATCH /stage/simulation/timeline/{action}."
+        "description": "Allowed values for PATCH /simulation/timeline/{action}."
       },
       "Transformation": {
         "properties": {

@@ -357,7 +357,7 @@ class StageUnits(BaseModel):
 
 
 class TimelineAction(str, Enum):
-    """Allowed values for PATCH /stage/simulation/timeline/{action}."""
+    """Allowed values for PATCH /simulation/timeline/{action}."""
 
     # Lowercase on purpose: these are str Enum members, so the member name IS the
     # wire value -- UPPER_CASE would mean the JSON value on the wire is uppercase too.

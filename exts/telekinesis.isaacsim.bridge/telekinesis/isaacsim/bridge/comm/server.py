@@ -69,8 +69,10 @@ from .services.lidars import LidarService
 from .services.lightbeams import LightBeamService
 from .services.poses import PoseService
 from .services.prims import PrimService
+from .services.simulation import SimulationService
 from .services.stage import StageService
 from .services.surface_grippers import SurfaceGripperService
+from .services.viewport import ViewportService
 
 
 class BridgeServer:
@@ -303,6 +305,8 @@ class BridgeServer:
         app.state.lightbeam_service = lightbeam_service
         app.state.conveyor_service = conveyor_service
         app.state.stage_service = stage_service
+        app.state.simulation_service = SimulationService(stage_service)
+        app.state.viewport_service = ViewportService()
         prim_service = PrimService(stage_service)  # composes the stage service
         # Deleting a prim stops and replays the timeline, so the articulation
         # service repairs the handles that stop invalidated.

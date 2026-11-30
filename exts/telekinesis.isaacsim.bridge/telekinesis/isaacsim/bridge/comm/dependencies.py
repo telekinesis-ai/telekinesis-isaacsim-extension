@@ -30,6 +30,16 @@ def get_stage_service(request: Request):
     return request.app.state.stage_service
 
 
+def get_simulation_service(request: Request):
+    """The shared :class:`..services.simulation.SimulationService`."""
+    return request.app.state.simulation_service
+
+
+def get_viewport_service(request: Request):
+    """The shared :class:`..services.viewport.ViewportService`."""
+    return request.app.state.viewport_service
+
+
 def get_prim_service(request: Request):
     """The shared :class:`..services.prims.PrimService`."""
     return request.app.state.prim_service

@@ -2,8 +2,8 @@
 Standalone bridge example: drive the simulation timeline (play/pause/stop).
 
 Flow (all over HTTP):
-  1. PATCH /stage/simulation/timeline/{action} -> play, pause, or stop
-  2. GET /stage/simulation -> current timeline state
+  1. PATCH /simulation/timeline/{action} -> play, pause, or stop
+  2. GET /simulation -> current timeline state
 
 Run:  python stage_timeline_control.py
 
@@ -36,16 +36,16 @@ def main():
     args = parser.parse_args()
 
     base = f"http://{args.host}:{args.port}"
-    print(f"sim (initial):      {_request(base, 'GET', '/stage/simulation')}")
+    print(f"sim (initial):      {_request(base, 'GET', '/simulation')}")
 
-    _request(base, "PATCH", "/stage/simulation/timeline/play")
-    print(f"sim (after play):   {_request(base, 'GET', '/stage/simulation')}")
+    _request(base, "PATCH", "/simulation/timeline/play")
+    print(f"sim (after play):   {_request(base, 'GET', '/simulation')}")
 
-    _request(base, "PATCH", "/stage/simulation/timeline/pause")
-    print(f"sim (after pause):  {_request(base, 'GET', '/stage/simulation')}")
+    _request(base, "PATCH", "/simulation/timeline/pause")
+    print(f"sim (after pause):  {_request(base, 'GET', '/simulation')}")
 
-    _request(base, "PATCH", "/stage/simulation/timeline/stop")
-    print(f"sim (after stop):   {_request(base, 'GET', '/stage/simulation')}")
+    _request(base, "PATCH", "/simulation/timeline/stop")
+    print(f"sim (after stop):   {_request(base, 'GET', '/simulation')}")
 
 
 if __name__ == "__main__":

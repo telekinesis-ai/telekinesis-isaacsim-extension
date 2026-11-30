@@ -2,7 +2,7 @@
 Standalone bridge example: read the current timeline state.
 
 Flow (all over HTTP):
-  1. GET /stage/simulation -> {"timeline": "playing" | "paused" | "stopped"}
+  1. GET /simulation -> {"timeline": "playing" | "paused" | "stopped"}
 
 Run:  python get_stage_simulation_state.py
 
@@ -33,7 +33,7 @@ def main():
     args = parser.parse_args()
 
     base = f"http://{args.host}:{args.port}"
-    state = _request(base, "GET", "/stage/simulation")
+    state = _request(base, "GET", "/simulation")
     print(f"simulation state: {state}")
 
 
