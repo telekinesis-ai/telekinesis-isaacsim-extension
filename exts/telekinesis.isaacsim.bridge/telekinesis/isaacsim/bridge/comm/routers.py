@@ -832,6 +832,12 @@ async def open_scene(req: OpenSceneRequest, stage_service=Depends(get_stage_serv
     await stage_service.open_scene(req.uri)
 
 
+@stage.post("/scene/export", summary="Export Scene")
+async def export_scene(req: OpenSceneRequest, stage_service=Depends(get_stage_service)):
+    """Write the open stage, as it is now, to the USD file at ``uri`` (timeline stopped)."""
+    return stage_service.export_scene(req.uri)
+
+
 @stage.post("/scene/reference", summary="Add To Scene")
 async def add_to_scene(req: AddToSceneRequest, stage_service=Depends(get_stage_service)):
     """Reference a USD, OBJ, GLB or glTF asset into the open stage at ``prim_path``.
@@ -1571,6 +1577,21 @@ async def resume_camera(camera_id: str, camera_service=Depends(get_camera_servic
 async def is_paused(camera_id: str, camera_service=Depends(get_camera_service)):
     """Whether data collection is currently paused."""
     return camera_service.is_paused(camera_id)
+
+
+@cameras.put("/cameras/{camera_id}/rendering", summary="Set Rendering")
+async def set_camera_rendering(
+    camera_id: str, req: SetEnabledRequest, camera_service=Depends(get_camera_service)
+):
+    """Switch the camera's render product on or off. Off, the camera costs no render
+    pass per frame; on, the call returns two frames later, so the next capture is fresh."""
+    return await camera_service.set_rendering(camera_id, req.enabled)
+
+
+@cameras.get("/cameras/{camera_id}/rendering", summary="Get Rendering")
+async def get_camera_rendering(camera_id: str, camera_service=Depends(get_camera_service)):
+    """Whether the camera's render product is drawn each frame."""
+    return camera_service.is_rendering(camera_id)
 
 
 # -- lidars (device registry, analogous to cameras) --------------------------

@@ -551,6 +551,33 @@ class Camera:
         """Whether data collection is currently paused."""
         return bool(self._camera.is_paused())
 
+    async def set_rendering(self, enabled):
+        """Switch this camera's render product on or off; returns whether it renders now.
+
+        A render product is drawn on every frame whether or not anyone reads it, and
+        that render pass is most of what a frame costs once a camera is in the scene.
+        A camera that is only read now and then (a wrist camera that takes a picture
+        between moves) can be switched off in between: the simulation then runs at
+        the speed of a scene without the camera. Switching it on waits two frames, so
+        the next capture reads a picture rendered after the switch, not the one left
+        from before it. Unlike :meth:`pause`, which only stops copying frames into
+        the camera's data frame, this stops the rendering itself.
+        """
+        product = getattr(self._camera, "_render_product", None)
+        if product is None:
+            raise RuntimeError(f"camera {self.prim_path} has no render product (not bound yet)")
+        product.hydra_texture.set_updates_enabled(bool(enabled))
+        self._rendering = bool(enabled)
+        if enabled:
+            app = omni.kit.app.get_app()
+            await app.next_update_async()
+            await app.next_update_async()
+        return self._rendering
+
+    def is_rendering(self):
+        """Whether this camera's render product is drawn each frame (see :meth:`set_rendering`)."""
+        return bool(getattr(self, "_rendering", True))
+
     def get_render_product_path(self):
         """Path to the render product attached to this camera."""
         return self._camera.get_render_product_path()

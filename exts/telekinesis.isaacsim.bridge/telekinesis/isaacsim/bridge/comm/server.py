@@ -121,6 +121,7 @@ class BridgeServer:
             lifespan="off",
             log_level="warning",
         )
+        self._close_listeners_left_on_port()
         self._server = uvicorn.Server(config)
         # We run inside Isaac's loop on the main thread; let Isaac keep its signal
         # handling, and don't let uvicorn hijack Ctrl+C.
@@ -245,11 +246,37 @@ class BridgeServer:
                 self.articulation_service.rebind_devices_after_prims_removed(),
             )
 
+    def _close_listeners_left_on_port(self):
+        """Close asyncio servers of an earlier instance of this extension still listening on our port.
+
+        An instance stopped without closing its listeners (see :meth:`stop`) keeps the port for as long as
+        Isaac Sim runs; nothing else in this process listens on the bridge's port.
+        """
+        import gc
+        from asyncio import base_events
+
+        for candidate in gc.get_objects():
+            try:
+                if not isinstance(candidate, base_events.Server):
+                    continue
+                for sock in candidate.sockets or ():
+                    if sock.fileno() != -1 and sock.getsockname()[1] == self._port:
+                        candidate.close()
+                        carb.log_warn(f"[bridge] closed a listener an earlier instance left on port {self._port}.")
+                        break
+            except Exception:  # an object that cannot be inspected is not ours
+                continue
+
     def stop(self):
         """Ask uvicorn to exit and drop every bound device."""
         self.reset_devices()
         if self._server is not None:
             self._server.should_exit = True
+            # Close the listening sockets here: the serve task is cancelled below before uvicorn's own
+            # shutdown runs, and a listener left open keeps the port, so the server started by a reload
+            # cannot bind it and the old app goes on answering (2026-11-28).
+            for listener in list(getattr(self._server, "servers", None) or []):
+                listener.close()
             self._server = None
         if self._serve_task is not None:
             self._serve_task.cancel()
