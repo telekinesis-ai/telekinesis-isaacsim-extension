@@ -1,4 +1,17 @@
 # Changelog
+## [0.12.1] - 2026-11-30
+### Added
+- `PUT /simulation/speed` takes `frames_per_second`, which sets every clock that paces a frame to
+  one rate with Isaac Sim's `RenderingManager.set_dt`: the run-loop rate limit (turned on), the
+  timeline's target frame rate and time codes per second, the loop runner's fixed step, and
+  Fabric's default simulation period. It also sets the physics minimum frame rate to match, so the
+  simulation runs in real time while Isaac Sim reaches that frame rate. `time_codes_per_second`
+  then sets the timeline rate alone, to run the simulation faster or slower than real time.
+### Changed
+- **Move to** in the Teaching Tool Bar is drawn in the Telekinesis blue (`#41d1ff`, as the
+  placement hint) with dark text, and keeps that colour on hover and press.
+- While following, **Move to** is disabled and faded.
+
 ## [0.12.0] - 2026-11-30
 ### Changed
 - The routes that change no stage data moved out of `/stage`; the old paths are removed:
@@ -50,12 +63,7 @@
   per second and whether the viewport renders, with `update_hz` and `simulation_rate` (simulated
   seconds per second of wall clock) measured over up to one second. `PUT /simulation/speed`
   changes them: the run-loop, player, renderer, asynchronous rendering, play-time throttling and
-  render mode settings, the frame rate, the timeline rate, the physics step rate and viewport
-  rendering. `frames_per_second` sets every clock that paces a frame to one rate with Isaac Sim's
-  `RenderingManager.set_dt` (run-loop rate limit, timeline target frame rate and time codes per
-  second, loop runner step, Fabric's default simulation period) and sets the physics minimum frame
-  rate to match, so the simulation runs in real time while Isaac Sim reaches that frame rate. `time_codes_per_second` then sets the
-  timeline rate alone, to run the simulation faster or slower than real time.
+  render mode settings, the timeline rate, the physics step rate and viewport rendering.
   Both take `measure=false` to return at once without the measured speed.
   `/app/player/useFastMode` is set on the timeline as well, which otherwise brings its own
   value back on the next play.
@@ -107,8 +115,7 @@
   from **Telekinesis Isaac Sim Bridge ▸ Teaching Tool Bar**, and hides when anything else is
   selected. It shows the pose's robot, the TCP the pose is solved for (the TCP the pose places, or
   the robot's default TCP for an older pose), a dropdown of the robot's poses that selects the
-  picked one, a **Move to** button in the Telekinesis blue (`#41d1ff`, as the placement hint),
-  a **Follow** button, and a settings button opening the
+  picked one, a **Move to** button, a **Follow** button, and a settings button opening the
   motion command (Joint P2P or Line), a joint speed in degrees per second for Joint P2P (40 to
   start with, 1 to 180) and a TCP speed in millimetres per second for Line (200 to start with, 1
   to 1000).
@@ -133,7 +140,7 @@
 - **Follow** in the Teaching Tool Bar, a link/unlink icon next to Move to: clicking it moves the
   pose's robot to the pose as Move to does, and again whenever the pose was moved and has stayed
   still for 0.1 s, with the tool bar's settings of that moment, finishing a running move first.
-  While following, Move to is disabled, faded and reads **Following**, and selecting another pose
+  While following, Move to is disabled and reads **Following**, and selecting another pose
   follows that pose. Clicking it again, or selecting anything other than one pose, stops the
   robot where it is.
 - Poses taught **From Joint Positions** store `telekinesis:pose:joint_positions_chosen` (`true`),
