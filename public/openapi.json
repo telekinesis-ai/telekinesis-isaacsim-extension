@@ -4324,6 +4324,96 @@
         }
       }
     },
+    "/cameras/{camera_id}/rendering": {
+      "put": {
+        "tags": [
+          "cameras"
+        ],
+        "summary": "Set Rendering",
+        "description": "Switch the camera's render product on or off. Off, the camera costs no render\npass per frame; on, the call returns two frames later, so the next capture is fresh.",
+        "operationId": "set_camera_rendering_cameras__camera_id__rendering_put",
+        "parameters": [
+          {
+            "name": "camera_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Camera Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetEnabledRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "cameras"
+        ],
+        "summary": "Get Rendering",
+        "description": "Whether the camera's render product is drawn each frame.",
+        "operationId": "get_camera_rendering_cameras__camera_id__rendering_get",
+        "parameters": [
+          {
+            "name": "camera_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Camera Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/lidars": {
       "get": {
         "tags": [
@@ -7078,6 +7168,46 @@
         "summary": "Open Scene",
         "description": "Open the USD stage at ``uri`` (replaces the current stage).",
         "operationId": "open_scene_stage_scene_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OpenSceneRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/stage/scene/export": {
+      "post": {
+        "tags": [
+          "stage"
+        ],
+        "summary": "Export Scene",
+        "description": "Write the open stage, as it is now, to the USD file at ``uri`` (timeline stopped).",
+        "operationId": "export_scene_stage_scene_export_post",
         "requestBody": {
           "content": {
             "application/json": {

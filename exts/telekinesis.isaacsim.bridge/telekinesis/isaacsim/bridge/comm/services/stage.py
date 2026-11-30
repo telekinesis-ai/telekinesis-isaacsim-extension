@@ -77,7 +77,9 @@ class StageService:
         if usd_stage is None:
             raise HTTPException(status_code=409, detail="no stage is open")
         if not omni.timeline.get_timeline_interface().is_stopped():
-            raise HTTPException(status_code=409, detail="stop the timeline before exporting the scene")
+            raise HTTPException(
+                status_code=409, detail="stop the timeline before exporting the scene"
+            )
         if not usd_stage.GetRootLayer().Export(uri):
             raise HTTPException(status_code=422, detail=f"could not write '{uri}'")
         return {"uri": uri}

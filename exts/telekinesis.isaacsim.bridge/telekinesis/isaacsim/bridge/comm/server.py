@@ -249,10 +249,10 @@ class BridgeServer:
             )
 
     def _close_listeners_left_on_port(self):
-        """Close asyncio servers of an earlier instance of this extension still listening on our port.
+        """Close asyncio servers of an earlier instance still listening on our port.
 
-        An instance stopped without closing its listeners (see :meth:`stop`) keeps the port for as long as
-        Isaac Sim runs; nothing else in this process listens on the bridge's port.
+        An instance stopped without closing its listeners (see :meth:`stop`) keeps the port
+        for as long as Isaac Sim runs; nothing else in this process listens on the bridge's port.
         """
         import gc
         from asyncio import base_events
@@ -264,7 +264,10 @@ class BridgeServer:
                 for sock in candidate.sockets or ():
                     if sock.fileno() != -1 and sock.getsockname()[1] == self._port:
                         candidate.close()
-                        carb.log_warn(f"[bridge] closed a listener an earlier instance left on port {self._port}.")
+                        carb.log_warn(
+                            f"[bridge] closed a listener an earlier instance left on port "
+                            f"{self._port}."
+                        )
                         break
             except Exception:  # an object that cannot be inspected is not ours
                 continue
@@ -274,9 +277,10 @@ class BridgeServer:
         self.reset_devices()
         if self._server is not None:
             self._server.should_exit = True
-            # Close the listening sockets here: the serve task is cancelled below before uvicorn's own
-            # shutdown runs, and a listener left open keeps the port, so the server started by a reload
-            # cannot bind it and the old app goes on answering (2026-11-28).
+            # Close the listening sockets here: the serve task is cancelled below before
+            # uvicorn's own shutdown runs, and a listener left open keeps the port, so the
+            # server started by a reload cannot bind it and the old app goes on answering
+            # (2026-11-28).
             for listener in list(getattr(self._server, "servers", None) or []):
                 listener.close()
             self._server = None
