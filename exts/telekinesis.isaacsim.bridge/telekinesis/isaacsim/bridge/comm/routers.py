@@ -834,6 +834,12 @@ async def open_scene(req: OpenSceneRequest, stage_service=Depends(get_stage_serv
     await stage_service.open_scene(req.uri)
 
 
+@stage.post("/scene/export", summary="Export Scene")
+async def export_scene(req: OpenSceneRequest, stage_service=Depends(get_stage_service)):
+    """Write the open stage, as it is now, to the USD file at ``uri`` (timeline stopped)."""
+    return stage_service.export_scene(req.uri)
+
+
 @stage.post("/scene/reference", summary="Add To Scene")
 async def add_to_scene(req: AddToSceneRequest, stage_service=Depends(get_stage_service)):
     """Reference a USD, OBJ, GLB or glTF asset into the open stage at ``prim_path``.
@@ -941,19 +947,28 @@ async def set_simulation_speed(
     measure: bool = True,
     simulation_service=Depends(get_simulation_service),
 ):
-    """Change run-loop, player or renderer settings, the timeline rate, the physics
-    step rate or viewport rendering; fields left out are not touched.
+    """Change run-loop, player or renderer settings, the frame rate, the timeline
+    rate, the physics step rate or viewport rendering; fields left out are not touched.
 
-    Application settings last until Isaac Sim closes, and those under
-    ``/persistent/`` survive a restart. The timeline rate and physics step rate are
-    authored on the open stage and not saved; physics steps apply on the next play.
+    ``frames_per_second`` sets every clock that paces a frame (run-loop rate limit,
+    timeline rate, physics minimum frame rate, loop runner step) to that rate, so
+    the simulation runs in real time while Isaac Sim reaches it.
+    ``time_codes_per_second`` then sets the timeline rate alone: below the frame
+    rate the simulation runs faster than real time, above it slower. Application
+    settings last until Isaac Sim closes, and those under ``/persistent/`` survive a
+    restart. The timeline rate and physics step rate are authored on the open stage
+    and not saved; physics steps apply on the next play.
     Returns the state as the GET does; ``measure=false`` returns it at once,
     without the measured speed. 422 for a setting path outside the allowed ones;
     409 for a stage change with no stage open, or for ``viewport_updates`` with no
     active viewport.
     """
     await simulation_service.set_simulation_speed(
-        req.settings, req.time_codes_per_second, req.physics_steps_per_second, req.viewport_updates
+        settings=req.settings,
+        time_codes_per_second=req.time_codes_per_second,
+        frames_per_second=req.frames_per_second,
+        physics_steps_per_second=req.physics_steps_per_second,
+        viewport_updates=req.viewport_updates,
     )
     return await simulation_service.simulation_speed(measure=measure)
 
@@ -1589,6 +1604,21 @@ async def resume_camera(camera_id: str, camera_service=Depends(get_camera_servic
 async def is_paused(camera_id: str, camera_service=Depends(get_camera_service)):
     """Whether data collection is currently paused."""
     return camera_service.is_paused(camera_id)
+
+
+@cameras.put("/cameras/{camera_id}/rendering", summary="Set Rendering")
+async def set_camera_rendering(
+    camera_id: str, req: SetEnabledRequest, camera_service=Depends(get_camera_service)
+):
+    """Switch the camera's render product on or off. Off, the camera costs no render
+    pass per frame; on, the call returns two frames later, so the next capture is fresh."""
+    return await camera_service.set_rendering(camera_id, req.enabled)
+
+
+@cameras.get("/cameras/{camera_id}/rendering", summary="Get Rendering")
+async def get_camera_rendering(camera_id: str, camera_service=Depends(get_camera_service)):
+    """Whether the camera's render product is drawn each frame."""
+    return camera_service.is_rendering(camera_id)
 
 
 # -- lidars (device registry, analogous to cameras) --------------------------

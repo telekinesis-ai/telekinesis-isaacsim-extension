@@ -54,6 +54,36 @@ class StageService:
         if not success:
             raise HTTPException(status_code=400, detail=f"could not open '{uri}': {error}")
 
+    def export_scene(self, uri):
+        """Write the open stage's root layer to ``uri`` and return the path written.
+
+        What is exported is the stage as authored, with everything done to it since it
+        was opened: devices loaded, tools assembled onto arms, cameras mounted, and the
+        bridge's tags on them. Opened again, such a scene has its devices in place, so
+        a client's connect and assemble calls find them done. Export with the timeline
+        stopped: while it plays, the transforms physics writes each step are exported
+        in place of the authored ones. References keep the paths they were authored
+        with, so a file with relative references belongs in the folder of the scene it
+        was opened from.
+
+        Raises:
+            HTTPException: 409 when no stage is open or the timeline is not stopped;
+                422 when the file cannot be written.
+        """
+        import omni.timeline
+        import omni.usd
+
+        usd_stage = omni.usd.get_context().get_stage()
+        if usd_stage is None:
+            raise HTTPException(status_code=409, detail="no stage is open")
+        if not omni.timeline.get_timeline_interface().is_stopped():
+            raise HTTPException(
+                status_code=409, detail="stop the timeline before exporting the scene"
+            )
+        if not usd_stage.GetRootLayer().Export(uri):
+            raise HTTPException(status_code=422, detail=f"could not write '{uri}'")
+        return {"uri": uri}
+
     async def add_to_scene(self, uri, prim_path, asset_info=None):
         """Reference the USD, OBJ, GLB or glTF asset at ``uri`` into the open stage.
 

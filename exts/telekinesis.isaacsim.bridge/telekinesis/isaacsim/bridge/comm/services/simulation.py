@@ -150,6 +150,7 @@ class SimulationService:
         self,
         settings=None,
         time_codes_per_second=None,
+        frames_per_second=None,
         physics_steps_per_second=None,
         viewport_updates=None,
     ) -> None:
@@ -159,11 +160,21 @@ class SimulationService:
         for any other path); those under ``/persistent/`` survive a restart, the rest
         last until Isaac Sim closes; ``/app/player/useFastMode`` is also set on the
         timeline, which otherwise restores it on the next play.
-        ``time_codes_per_second`` is the timeline's rate,
-        authored on the open stage. ``physics_steps_per_second`` is authored on every
-        physics scene and takes effect on the next play. ``viewport_updates`` turns
-        the active viewport's rendering on or off; camera render products are not
-        affected. Stage changes are made in the current edit layer and not saved.
+        ``frames_per_second`` sets every clock that paces a frame to that rate with
+        Isaac Sim's ``RenderingManager.set_dt``: the run-loop rate limit (turned on)
+        and the timeline's target frame rate, the time codes per second (authored on
+        the stage's root layer), the loop runner's fixed step with manual stepping
+        on, and Fabric's default simulation period. It also sets the physics minimum
+        frame rate (persistent). The simulation then runs in real time while Isaac
+        Sim reaches that many frames per second, and in slow motion when it does
+        not. ``time_codes_per_second`` is the timeline's rate alone, authored on the
+        open stage and set after ``frames_per_second``: each frame advances the
+        simulation by one over it, so a rate below the frame rate runs faster than
+        real time and one above it slower. ``physics_steps_per_second`` is authored
+        on every physics scene and takes effect on the next play.
+        ``viewport_updates`` turns the active viewport's rendering on or off; camera
+        render products are not affected. Other stage changes are made in the
+        current edit layer and not saved.
         Raises 409 for a stage change with no stage open, or for ``viewport_updates``
         with no active viewport.
         """
@@ -180,7 +191,11 @@ class SimulationService:
                 detail=f"not a simulation speed setting: {', '.join(refused)}; "
                 f"allowed paths start with {', '.join(self.SPEED_SETTING_PREFIXES)}",
             )
-        if physics_steps_per_second is not None or time_codes_per_second is not None:
+        if (
+            physics_steps_per_second is not None
+            or frames_per_second is not None
+            or time_codes_per_second is not None
+        ):
             stage = self._stage_service.stage()
         for key, value in (settings or {}).items():
             carb.settings.get_settings().set(key, value)
@@ -193,6 +208,17 @@ class SimulationService:
                 getattr(timeline, "set_play_every_frame", None) or timeline.set_fast_mode
             )
             set_fast_mode(bool(fast_mode))
+        if frames_per_second is not None:
+            from isaacsim.core.rendering_manager import RenderingManager
+
+            application_settings = carb.settings.get_settings()
+            # set_dt writes the rate limit's frequency only while the limit is on, and
+            # without it the simulation runs ahead of the wall clock.
+            application_settings.set("/app/runLoops/main/rateLimitEnabled", True)
+            # PhysX simulates at most 1 / minFrameRate seconds per frame, so a higher
+            # minimum would drop simulated time from every frame; set_dt leaves it as it is.
+            application_settings.set("/persistent/simulation/minFrameRate", frames_per_second)
+            RenderingManager.set_dt(1.0 / frames_per_second)
         if time_codes_per_second is not None:
             omni.timeline.get_timeline_interface().set_time_codes_per_second(time_codes_per_second)
         if physics_steps_per_second is not None:

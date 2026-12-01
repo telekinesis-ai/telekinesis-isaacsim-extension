@@ -1,4 +1,17 @@
 # Changelog
+## [0.12.1] - 2026-11-30
+### Added
+- `PUT /simulation/speed` takes `frames_per_second`, which sets every clock that paces a frame to
+  one rate with Isaac Sim's `RenderingManager.set_dt`: the run-loop rate limit (turned on), the
+  timeline's target frame rate and time codes per second, the loop runner's fixed step, and
+  Fabric's default simulation period. It also sets the physics minimum frame rate to match, so the
+  simulation runs in real time while Isaac Sim reaches that frame rate. `time_codes_per_second`
+  then sets the timeline rate alone, to run the simulation faster or slower than real time.
+### Changed
+- **Move to** in the Teaching Tool Bar is drawn in the Telekinesis blue (`#41d1ff`, as the
+  placement hint) with dark text, and keeps that colour on hover and press.
+- While following, **Move to** is disabled and faded.
+
 ## [0.12.0] - 2026-11-30
 ### Changed
 - The routes that change no stage data moved out of `/stage`; the old paths are removed:
