@@ -1315,8 +1315,8 @@ class ArticulationService(DeviceRegistry):
                 # Without this, a client for one robot would drive another robot's joints
                 # with its own kinematics. Named as create_articulation stores it.
                 stored_class_name = existing.GetAttribute(ROBOT_CLASS_NAME_ATTRIBUTE).Get()
-                requested_class_name = (
-                    f"{asset_info['manufacturer']}{asset_info['model']}".replace("_", "")
+                requested_class_name = f"{asset_info['manufacturer']}{asset_info['model']}".replace(
+                    "_", ""
                 )
                 if stored_class_name and stored_class_name.lower() != requested_class_name.lower():
                     raise HTTPException(
