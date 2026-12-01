@@ -1296,7 +1296,8 @@ class ArticulationService(DeviceRegistry):
         Raises:
             HTTPException: 400 if more than one source is given, or none while the
                 prim is missing; 404/502 from the catalogue download; 422 if loading
-                fails.
+                fails, or if ``asset_info`` names a robot arm and the prim already holds
+                a robot arm stored with a different class name.
         """
         import omni.usd
         from pxr import Sdf, UsdGeom
@@ -1310,6 +1311,21 @@ class ArticulationService(DeviceRegistry):
         stage = omni.usd.get_context().get_stage()
         existing = stage.GetPrimAtPath(requested_prim_path)
         if existing and existing.IsValid():
+            if asset_info and asset_info["category"] == ROBOT_CATEGORY:
+                # Without this, a client for one robot would drive another robot's joints
+                # with its own kinematics. Named as create_articulation stores it.
+                stored_class_name = existing.GetAttribute(ROBOT_CLASS_NAME_ATTRIBUTE).Get()
+                requested_class_name = f"{asset_info['manufacturer']}{asset_info['model']}".replace(
+                    "_", ""
+                )
+                if stored_class_name and stored_class_name.lower() != requested_class_name.lower():
+                    raise HTTPException(
+                        status_code=422,
+                        detail=(
+                            f"'{requested_prim_path}' holds a {stored_class_name} robot, not the "
+                            f"requested {asset_info['manufacturer']}/{asset_info['model']}"
+                        ),
+                    )
             return requested_prim_path, "isaac_usd", None
         if not (urdf_path or usd_path or asset_info):
             raise HTTPException(
