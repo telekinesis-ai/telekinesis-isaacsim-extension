@@ -1,4 +1,11 @@
 # Changelog
+## [0.12.2] - 2026-12-01
+### Changed
+- `PUT /articulations` with an `asset_info` naming a robot arm answers 422 when the prim is already
+  in the stage and stores a different robot class name (`telekinesis:robot:class_name`). Before,
+  the request bound the other robot, so a client for an Epson CX4 at `/World/ur10e` drove the
+  UR10e with the Epson's kinematics. Prims without a stored class name are bound as before.
+
 ## [0.12.1] - 2026-11-30
 ### Added
 - `PUT /simulation/speed` takes `frames_per_second`, which sets every clock that paces a frame to
