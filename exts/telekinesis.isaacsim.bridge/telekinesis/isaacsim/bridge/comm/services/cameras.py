@@ -423,3 +423,15 @@ class CameraService(DeviceRegistry):
     def is_paused(self, camera_id):
         """Whether data collection is currently paused."""
         return {"paused": self.get_device(camera_id).is_paused()}
+
+    async def set_rendering(self, camera_id, enabled):
+        """Switch the camera's render product on or off."""
+        device = self.get_device(camera_id)
+        try:
+            return {"rendering": await device.set_rendering(enabled)}
+        except RuntimeError as error:
+            raise HTTPException(status_code=409, detail=str(error)) from None
+
+    def is_rendering(self, camera_id):
+        """Whether the camera's render product is drawn each frame."""
+        return {"rendering": self.get_device(camera_id).is_rendering()}
