@@ -307,6 +307,17 @@ class SetTcpRequest(BaseModel):
     offset: Transformation | None = None
 
 
+class IOValueEntry(BaseModel):
+    """One IO and the value to set it to, in PUT /articulations/{articulation_id}/ios/values.
+
+    ``value`` must have the IO's value type, as GET .../ios/description lists it: a bool
+    for a ``bool`` IO.
+    """
+
+    io: str = Field(min_length=1)
+    value: bool | int | float
+
+
 # -- Stage (mirrors the extension's Omniservice schemas) --------------------
 
 

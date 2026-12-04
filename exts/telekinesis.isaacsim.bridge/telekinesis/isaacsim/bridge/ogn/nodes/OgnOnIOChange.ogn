@@ -1,0 +1,60 @@
+{
+    "OnIOChange": {
+        "version": 1,
+        "description": "Triggers once the selected IO of a robot's control box changes, and outputs its new value.",
+        "language": "Python",
+        "categories": {
+            "Telekinesis": "Telekinesis"
+        },
+        "metadata": {
+            "uiName": "On IO Change"
+        },
+        "inputs": {
+            "robot": {
+                "type": "target",
+                "description": "The robot's prim, the prim it was registered as an articulation for",
+                "metadata": {
+                    "uiName": "Robot"
+                }
+            },
+            "io": {
+                "type": "string",
+                "description": "Name of the robot's IO, e.g. digital_out_0",
+                "metadata": {
+                    "uiName": "IO"
+                },
+                "default": ""
+            }
+        },
+        "outputs": {
+            "change": {
+                "type": "execution",
+                "description": "Executes when the IO changes",
+                "metadata": {
+                    "uiName": "Change"
+                }
+            },
+            "value_bool": {
+                "type": "bool",
+                "description": "The new value if the IO holds boolean values",
+                "metadata": {
+                    "uiName": "Boolean"
+                }
+            },
+            "value_int": {
+                "type": "int",
+                "description": "The new value if the IO holds integer values",
+                "metadata": {
+                    "uiName": "Integer"
+                }
+            },
+            "value_float": {
+                "type": "float",
+                "description": "The new value if the IO holds float values",
+                "metadata": {
+                    "uiName": "Float"
+                }
+            }
+        }
+    }
+}

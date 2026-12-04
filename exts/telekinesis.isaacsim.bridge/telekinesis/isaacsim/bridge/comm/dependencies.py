@@ -78,3 +78,8 @@ def get_lightbeam_service(request: Request):
 def get_pose_service(request: Request):
     """The shared :class:`..services.poses.PoseService`."""
     return request.app.state.pose_service
+
+
+def get_robot_io_service(request: Request):
+    """The shared :class:`..services.robot_ios.RobotIOService`."""
+    return request.app.state.robot_io_service

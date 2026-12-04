@@ -8,6 +8,14 @@
   the frame. `telekinesis:pose:tcp` holds that name. Tools without such a frame, such as the
   Robotiq Hand-E, still teach `tool_base`. Synapse's `attach_tool` adds only `tool_base`, so a
   program adds the frame's TCP with `add_tcp`.
+### Added
+- Robot IOs: every registered articulation has two bool outputs of a simulated control box,
+  `digital_out_0` and `digital_out_1`, read and written through
+  `GET /articulations/{id}/ios/description`, `GET /articulations/{id}/ios/values` and
+  `PUT /articulations/{id}/ios/values`. The values are held in memory, not in USD.
+- The **On IO Change** Action Graph node (`telekinesis.isaacsim.bridge.OnIOChange`, category
+  *Telekinesis*) fires **Change** and outputs the new value each time the selected IO of the
+  selected robot changes. The extension now depends on `omni.graph` and `omni.graph.action`.
 
 ## [0.12.2] - 2026-12-01
 ### Changed
