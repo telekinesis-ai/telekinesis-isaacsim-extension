@@ -237,6 +237,13 @@ running at `http://127.0.0.1:6000`.
    pose puts the tool where it was taught; a tool that sits differently on the real flange is
    corrected by the `transform` passed to `attach_tool`, not by teaching again.
 
+   A tool with its own TCP frame, a prim whose name starts with `tcp` such as `tcp_gripper` on
+   the Defitech surface gripper, is taught at that frame instead: the pose places a hidden TCP of
+   the robot named after the frame (`tcp_gripper`), which From Tool creates under the default TCP
+   or moves onto the frame first, so the pose's origin and its gizmo are where the tool works.
+   When the tool has several such prims, the first in stage order is used. `attach_tool` does not
+   add this TCP, so a program on the real robot adds it with `add_tcp` before moving to the pose.
+
    To teach a pose by joint positions instead, choose **Add Pose ▸ From Joint Positions**. A
    window opens with a slider and a value field per joint (degrees, or metres for a prismatic
    joint), starting at the robot's current joints; a typed value outside the joint limits is

@@ -1,4 +1,14 @@
 # Changelog
+## [0.12.3] - 2026-12-04
+### Changed
+- **Add Pose ▸ From Tool** on a tool with its own TCP frame, a prim whose name starts with `tcp`
+  such as `tcp_gripper` (the first in stage order when there are several), teaches that frame
+  instead of the tool's base: the pose places a hidden TCP of the robot named after the frame,
+  created under the default TCP or moved onto the frame first, and its origin and gizmo stand at
+  the frame. `telekinesis:pose:tcp` holds that name. Tools without such a frame, such as the
+  Robotiq Hand-E, still teach `tool_base`. Synapse's `attach_tool` adds only `tool_base`, so a
+  program adds the frame's TCP with `add_tcp`.
+
 ## [0.12.2] - 2026-12-01
 ### Changed
 - `PUT /articulations` with an `asset_info` naming a robot arm answers 422 when the prim is already
