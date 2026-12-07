@@ -59,6 +59,20 @@ from .ui.teaching_tool_bar import TeachingToolBar
 from .ui_builder import UIBuilder
 
 
+def get_bridge_server() -> BridgeServer:
+    """Return the bridge server of the loaded extension.
+
+    Kit builds the Action Graph nodes without a reference to the extension, so they
+    reach the server's services through this.
+
+    Raises:
+        RuntimeError: If the extension is not loaded.
+    """
+    if Extension.loaded_bridge_server is None:
+        raise RuntimeError("the Telekinesis Isaac Sim Bridge extension is not loaded")
+    return Extension.loaded_bridge_server
+
+
 class Extension(omni.ext.IExt):
     """Kit extension lifecycle: builds the toolbar UI, hosts the bridge server, and wires
     UIBuilder's callbacks to Kit's menu, timeline, physics-step, and stage events.
@@ -70,6 +84,9 @@ class Extension(omni.ext.IExt):
         cleanup: called when resources such as physics subscriptions should be released
         build_ui: user function that creates the desired UI
     """
+
+    # The bridge server of the loaded extension, for get_bridge_server.
+    loaded_bridge_server: BridgeServer | None = None
 
     def on_startup(self, ext_id: str):
         """Initialize extension and UI elements"""
@@ -125,6 +142,7 @@ class Extension(omni.ext.IExt):
         # address them by the articulation_id it returns (see BridgeServer). A bind
         # failure (e.g. port already in use) must never break startup.
         self._bridge_server = BridgeServer(host=BRIDGE_HOST, port=BRIDGE_PORT)
+        Extension.loaded_bridge_server = self._bridge_server
         try:
             self._bridge_server.start()
         except Exception as exc:
@@ -314,6 +332,7 @@ class Extension(omni.ext.IExt):
         if getattr(self, "_bridge_server", None) is not None:
             self._bridge_server.stop()
             self._bridge_server = None
+        Extension.loaded_bridge_server = None
         remove_menu_items(self._menu_items, EXTENSION_TITLE)
 
         action_registry = omni.kit.actions.core.get_action_registry()

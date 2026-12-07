@@ -664,6 +664,160 @@
         }
       }
     },
+    "/articulations/{articulation_id}/ios/description": {
+      "get": {
+        "tags": [
+          "articulations"
+        ],
+        "summary": "List Robot IO Descriptions",
+        "description": "Every IO of the robot's simulated control box, as ``{\"io\", \"direction\", \"value_type\"}``.",
+        "operationId": "describe_robot_ios_articulations__articulation_id__ios_description_get",
+        "parameters": [
+          {
+            "name": "articulation_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Articulation Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/articulations/{articulation_id}/ios/values": {
+      "get": {
+        "tags": [
+          "articulations"
+        ],
+        "summary": "Get Robot IO Values",
+        "description": "The current values of the given IOs (``?ios=digital_out_0&ios=...``), or of every IO,\nas ``{\"io\", \"value\"}``.",
+        "operationId": "read_robot_ios_articulations__articulation_id__ios_values_get",
+        "parameters": [
+          {
+            "name": "articulation_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Articulation Id"
+            }
+          },
+          {
+            "name": "ios",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Ios"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "articulations"
+        ],
+        "summary": "Set Robot IO Values",
+        "description": "Set the robot's IOs in order; an IO whose value changes fires the On IO Change nodes\nwatching it. Nothing is written if any entry is rejected.",
+        "operationId": "write_robot_ios_articulations__articulation_id__ios_values_put",
+        "parameters": [
+          {
+            "name": "articulation_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Articulation Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/IOValueEntry"
+                },
+                "title": "Req"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/articulations/{articulation_id}/handles_initialized": {
       "get": {
         "tags": [
@@ -10050,6 +10204,36 @@
         "type": "object",
         "title": "HTTPValidationError"
       },
+      "IOValueEntry": {
+        "properties": {
+          "io": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Io"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              }
+            ],
+            "title": "Value"
+          }
+        },
+        "type": "object",
+        "required": [
+          "io",
+          "value"
+        ],
+        "title": "IOValueEntry",
+        "description": "One IO and the value to set it to, in PUT /articulations/{articulation_id}/ios/values.\n\n``value`` must have the IO's value type, as GET .../ios/description lists it: a bool\nfor a ``bool`` IO."
+      },
       "JointEffortsRequest": {
         "properties": {
           "joint_efforts": {
@@ -11054,6 +11238,13 @@
           "type": {
             "type": "string",
             "title": "Error Type"
+          },
+          "input": {
+            "title": "Input"
+          },
+          "ctx": {
+            "type": "object",
+            "title": "Context"
           }
         },
         "type": "object",

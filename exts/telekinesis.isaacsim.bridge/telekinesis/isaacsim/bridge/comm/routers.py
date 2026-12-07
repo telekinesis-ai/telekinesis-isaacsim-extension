@@ -42,6 +42,7 @@ from .dependencies import (
     get_lidar_service,
     get_lightbeam_service,
     get_pose_service,
+    get_robot_io_service,
     get_prim_service,
     get_simulation_service,
     get_stage_service,
@@ -72,6 +73,7 @@ from .models import (
     DofGainsRequest,
     FetchAssetRequest,
     GripperActionRequest,
+    IOValueEntry,
     JointEffortsRequest,
     JointPositionsRequest,
     JointVelocitiesRequest,
@@ -466,6 +468,36 @@ async def set_tcp(
     return articulation_service.set_tcp(
         articulation_id, req.arm_mount_link, req.tcp_name, req.offset
     )
+
+
+@articulations.get(
+    "/articulations/{articulation_id}/ios/description", summary="List Robot IO Descriptions"
+)
+async def describe_robot_ios(articulation_id: str, robot_io_service=Depends(get_robot_io_service)):
+    """Every IO of the robot's simulated control box, as ``{"io", "direction", "value_type"}``."""
+    return robot_io_service.describe_ios(articulation_id)
+
+
+@articulations.get("/articulations/{articulation_id}/ios/values", summary="Get Robot IO Values")
+async def read_robot_ios(
+    articulation_id: str,
+    ios: list[str] | None = Query(default=None),
+    robot_io_service=Depends(get_robot_io_service),
+):
+    """The current values of the given IOs (``?ios=digital_out_0&ios=...``), or of every IO,
+    as ``{"io", "value"}``."""
+    return robot_io_service.read_ios(articulation_id, ios)
+
+
+@articulations.put("/articulations/{articulation_id}/ios/values", summary="Set Robot IO Values")
+async def write_robot_ios(
+    articulation_id: str,
+    req: list[IOValueEntry],
+    robot_io_service=Depends(get_robot_io_service),
+):
+    """Set the robot's IOs in order; an IO whose value changes fires the On IO Change nodes
+    watching it. Nothing is written if any entry is rejected."""
+    return robot_io_service.write_ios(articulation_id, [(entry.io, entry.value) for entry in req])
 
 
 # -- articulations: extended SingleArticulation surface ---------------------

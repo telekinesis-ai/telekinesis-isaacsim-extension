@@ -69,6 +69,7 @@ from .services.lidars import LidarService
 from .services.lightbeams import LightBeamService
 from .services.poses import PoseService
 from .services.prims import PrimService
+from .services.robot_ios import RobotIOService
 from .services.simulation import SimulationService
 from .services.stage import StageService
 from .services.surface_grippers import SurfaceGripperService
@@ -92,6 +93,7 @@ class BridgeServer:
     surface_gripper_service: SurfaceGripperService
     isaacsim_server_client: IsaacSimServerClient
     pose_service: PoseService
+    robot_io_service: RobotIOService
 
     def __init__(self, host="127.0.0.1", port=8766):
         """Build the FastAPI app (and its services); call `start()` to begin serving."""
@@ -159,6 +161,8 @@ class BridgeServer:
             self._device_restore_finished.set()
         for service in self._device_services:
             service.clear()
+        # A robot's IOs belong to its registration, which was just dropped.
+        self.robot_io_service.clear()
         if self._device_services:
             carb.log_info("[bridge] cleared device registry.")
 
@@ -350,6 +354,9 @@ class BridgeServer:
         isaacsim_server_client = IsaacSimServerClient()
         pose_service = PoseService(articulation_service, isaacsim_server_client)
         app.state.pose_service = pose_service
+        # The On IO Change nodes reach the robots' IOs through this attribute.
+        self.robot_io_service = RobotIOService(articulation_service)
+        app.state.robot_io_service = self.robot_io_service
         self.isaacsim_server_client = isaacsim_server_client
         self.pose_service = pose_service
         self.articulation_service = articulation_service

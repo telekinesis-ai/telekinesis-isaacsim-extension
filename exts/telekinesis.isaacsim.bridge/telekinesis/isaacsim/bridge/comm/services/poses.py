@@ -44,6 +44,9 @@ TCP_ROBOT_RELATIONSHIP = "telekinesis:tcp:robot"
 # attach_tool adds a TCP of the same name at the tool mount it is given, so a program on the real
 # robot reaches a taught pose with its own measured tool mount.
 TOOL_BASE_TCP_NAME = "tool_base"
+# Prefix of the name of a tool's own TCP frame, such as ``tcp_gripper``. Add Pose ▸ From Tool
+# teaches the first such prim of the tool, in stage order, instead of the tool's base.
+TOOL_TCP_FRAME_PREFIX = "tcp"
 
 # Name of the Xform beside the robot that holds its poses, and the suffix of a new
 # pose's name after its tool's: the default pose path is <tool parent>/poses/<tool>_Pose.
@@ -64,12 +67,14 @@ MIN_ROTATION_CHANGE = 0.01
 class PoseService:
     """Creates the poses a robot is taught, and solves them again when they are moved.
 
-    Add Pose ▸ From Tool creates a pose of the robot's ``tool_base`` TCP, the base of the tool
-    mounted on the robot, where the tool stands now, shown as a ghost of the tool; Add Pose ▸
-    From Joint Positions creates one where the robot's default TCP is when the robot stands at
-    given joint positions, shown as a ghost of the whole robot at those joints and its tool, if
-    it has one; Add Pose ▸ From TCP creates one where a TCP should go, given in the robot's base
-    frame, shown as that TCP's frame. Every pose stores the name of the TCP it places.
+    Add Pose ▸ From Tool creates a pose of the tool mounted on the robot, where the tool stands
+    now, shown as a ghost of the tool: a pose of the robot's TCP at the tool's own TCP frame, a
+    prim named ``tcp…`` such as ``tcp_gripper``, or of its ``tool_base`` TCP, the base of the
+    tool, when the tool has no such frame; Add Pose ▸ From Joint Positions creates one where
+    the robot's default TCP is when the robot stands at given joint positions, shown as a ghost
+    of the whole robot at those joints and its tool, if it has one; Add Pose ▸ From TCP creates
+    one where a TCP should go, given in the robot's base frame, shown as that TCP's frame. Every
+    pose stores the name of the TCP it places.
 
     A ghost pose is a single ``Mesh`` prim: the ghost's visible meshes merged into the frame of
     the TCP it places, so the pose's origin is where that TCP has to go for the real tool to
@@ -97,8 +102,10 @@ class PoseService:
     A robot can have TCPs besides its default TCP, created with :meth:`create_tcp`: Xforms under
     the default TCP frame, each placed at its offset from that frame. Attaching a tool with Add
     Tool places the hidden ``tool_base`` TCP at the tool's base with :meth:`place_tool_base_tcp`;
-    a robot has one tool, so attaching another moves it. A pose made from a TCP, by
-    right-clicking the TCP, places that TCP instead and is solved for it.
+    a robot has one tool, so attaching another moves it. Add Pose ▸ From Tool on a tool with its
+    own TCP frame places a hidden TCP named after that frame at it, and moves it there each time.
+    A pose made from a TCP, by right-clicking the TCP, places that TCP instead and is solved for
+    it.
 
     The robots are loaded on the Telekinesis Isaac Sim Server from the Synapse class name each
     robot prim stores, which Add Robot writes. A robot is loaded the first time one of its poses
@@ -455,21 +462,48 @@ class PoseService:
             raise HTTPException(
                 422, f"'{robot_prim_path}' has no tool. Attach one with Add Tool first."
             )
-        tool_base_world = omni.usd.get_world_transform_matrix(stage.GetPrimAtPath(tool_base_path))
-        tcp_path = self.robot_tcp_paths(robot_prim_path).get(TOOL_BASE_TCP_NAME)
+        return await self._place_tcp_at(
+            stage,
+            robot_prim_path,
+            default_tcp_path,
+            TOOL_BASE_TCP_NAME,
+            omni.usd.get_world_transform_matrix(stage.GetPrimAtPath(tool_base_path)),
+        )
+
+    async def _place_tcp_at(
+        self,
+        stage: Usd.Stage,
+        robot_prim_path: str,
+        default_tcp_path: str,
+        tcp_name: str,
+        frame_world: Gf.Matrix4d,
+    ) -> str:
+        """Place the robot's TCP ``tcp_name`` at the world transform ``frame_world`` and return
+        its prim path.
+
+        The TCP is created hidden under the default TCP frame at ``default_tcp_path`` when the
+        robot at ``robot_prim_path`` has none of that name, and moved otherwise. While the
+        service follows the stage, a moved TCP is given to the server again and its poses are
+        solved again, as for any moved TCP.
+
+        Raises:
+            HTTPException: 422 if a TCP has to be created and the robot already has a prim named
+                ``tcp_name``.
+        """
+        tcp_path = self.robot_tcp_paths(robot_prim_path).get(tcp_name)
         if tcp_path is None:
             offset = _pose_in_frame(
-                tool_base_world,
+                frame_world,
                 omni.usd.get_world_transform_matrix(stage.GetPrimAtPath(default_tcp_path)),
             )
             return await self.create_tcp(
                 robot_prim_path,
-                TOOL_BASE_TCP_NAME,
+                tcp_name,
                 models.Transformation(translation=offset[:3], rotation=offset[3:]),
             )
         tcp = UsdGeom.Xformable(stage.GetPrimAtPath(tcp_path))
         translation, rotation = robot_assembler.matrix_to_translation_rotation(
-            tool_base_world
+            frame_world
             * omni.usd.get_world_transform_matrix(tcp.GetPrim().GetParent()).GetInverse()
         )
         # The translate and rotateXYZ ops create_tcp authors, so the Property window keeps
@@ -479,17 +513,59 @@ class PoseService:
         tcp.AddRotateXYZOp().Set(Gf.Vec3f(*rotation))
         return tcp_path
 
+    async def _place_tool_tcp(self, robot_prim_path: str, tool_prim_path: str) -> tuple[str, str]:
+        """Place the TCP a pose from the tool places and return its ``(name, prim_path)``.
+
+        When the tool at ``tool_prim_path`` has a prim whose name starts with
+        :data:`TOOL_TCP_FRAME_PREFIX`, the first in stage order, the TCP is named after that
+        prim and placed at it, so it follows the tool's own frame even after another tool with a
+        frame of that name was attached. Otherwise it is the ``tool_base`` TCP, placed at the
+        tool's base when the robot has none and left where it is otherwise, so a corrected
+        ``tool_base`` keeps the taught tool placement.
+
+        Raises:
+            HTTPException: As :meth:`place_tool_base_tcp`; 422 also if the robot has a prim
+                named after the tool's frame that is not one of its TCPs.
+        """
+        stage = omni.usd.get_context().get_stage()
+        tool_frame = next(
+            (
+                prim
+                for prim in Usd.PrimRange(stage.GetPrimAtPath(tool_prim_path))
+                if prim.GetName().startswith(TOOL_TCP_FRAME_PREFIX)
+            ),
+            None,
+        )
+        if tool_frame is None:
+            tcp_path = self.robot_tcp_paths(robot_prim_path).get(
+                TOOL_BASE_TCP_NAME
+            ) or await self.place_tool_base_tcp(robot_prim_path)
+            return TOOL_BASE_TCP_NAME, tcp_path
+        _, default_tcp_path = await self.find_default_tcp(robot_prim_path)
+        tcp_path = await self._place_tcp_at(
+            stage,
+            robot_prim_path,
+            default_tcp_path,
+            tool_frame.GetName(),
+            omni.usd.get_world_transform_matrix(tool_frame),
+        )
+        return tool_frame.GetName(), tcp_path
+
     async def create_pose_from_tool(self, robot_part_prim_path: str) -> dict:
         """Create a pose from the tool mounted on a robot: a pose of the whole tool,
         where the tool stands now.
 
-        The robot must be added with Add Robot and carry a tool added with Add Tool. The pose
-        places the robot's ``tool_base`` TCP, which is placed at the tool's base first when the
-        robot has none, e.g. because a program attached the tool; or the TCP
-        ``robot_part_prim_path`` is. It is named after the tool, or after that TCP. The robot's
-        inverse kinematics for the pose is solved before the pose is written, so a failure
-        leaves no pose behind. It is seeded with the robot's current joints, so the solution
-        keeps the robot's current arm configuration.
+        The robot must be added with Add Robot and carry a tool added with Add Tool. When the
+        tool has its own TCP frame, a prim whose name starts with ``tcp`` such as
+        ``tcp_gripper`` (the first in stage order when it has several), the pose places a
+        hidden TCP of the robot named after that frame, created or moved onto the frame first,
+        so the pose's origin is where the tool works. Otherwise it places the robot's
+        ``tool_base`` TCP, which is placed at the tool's base first when the robot has none,
+        e.g. because a program attached the tool. A pose made from a TCP of the robot places
+        that TCP instead. It is named after the tool, or after the TCP it was made from. The
+        robot's inverse kinematics for the pose is solved before the pose is written, so a
+        failure leaves no pose behind. It is seeded with the robot's current joints, so the
+        solution keeps the robot's current arm configuration.
 
         Args:
             robot_part_prim_path: Any prim of the robot, its assembly, or its tool; a TCP of the
@@ -501,7 +577,8 @@ class PoseService:
         Raises:
             HTTPException: 422 if the stage is not in metres, the prim is part of no robot, the
                 robot has no tool, the robot stores no class name or is no longer known to the
-                server, the robot does not match its class, or the tool has no meshes; 503 if
+                server, the robot does not match its class, the tool has no meshes, or the robot
+                has a prim named after the tool's TCP frame that is not one of its TCPs; 503 if
                 the server cannot be reached.
         """
         return await self._create_pose(robot_part_prim_path, None)
@@ -715,19 +792,20 @@ class PoseService:
         stage = omni.usd.get_context().get_stage()
         _require_metres(stage)
         robot_prim_path, tool_prim_path = await self.find_robot_and_tool(robot_part_prim_path)
-        if tool_prim_path is None and joints is None:
-            raise HTTPException(
-                422, f"'{robot_prim_path}' has no tool. Attach one with Add Tool first."
-            )
-        tcp_name, tcp_prim_path = None, None
+        tcp_name, tcp_prim_path, clicked_tcp_name = None, None, None
         if joints is None:
-            tcp_name = find_tcp_name(stage.GetPrimAtPath(robot_part_prim_path), robot_prim_path)
-            tcp_prim_path = robot_part_prim_path
+            if tool_prim_path is None:
+                raise HTTPException(
+                    422, f"'{robot_prim_path}' has no tool. Attach one with Add Tool first."
+                )
+            clicked_tcp_name = find_tcp_name(
+                stage.GetPrimAtPath(robot_part_prim_path), robot_prim_path
+            )
+            tcp_name, tcp_prim_path = clicked_tcp_name, robot_part_prim_path
             if tcp_name is None:
-                tcp_name = TOOL_BASE_TCP_NAME
-                tcp_prim_path = self.robot_tcp_paths(robot_prim_path).get(
-                    TOOL_BASE_TCP_NAME
-                ) or await self.place_tool_base_tcp(robot_prim_path)
+                tcp_name, tcp_prim_path = await self._place_tool_tcp(
+                    robot_prim_path, tool_prim_path
+                )
         robot_id = await self._connected_robot_id(stage, robot_prim_path)
         robot = await self._describe_robot(robot_id)
         if tcp_name is not None:
@@ -800,10 +878,10 @@ class PoseService:
             stage, robot_prim_path, POSES_GROUP_NAME
         )
         UsdGeom.Xform.Define(stage, poses_path)
-        # A pose of the tool base is named after the tool it shows.
+        # A pose of the tool's own TCP or base is named after the tool it shows.
         pose_name = (
-            tcp_name
-            if tcp_name not in (None, TOOL_BASE_TCP_NAME)
+            clicked_tcp_name
+            if clicked_tcp_name not in (None, TOOL_BASE_TCP_NAME)
             else Tf.MakeValidIdentifier(Sdf.Path(tool_prim_path or robot_prim_path).name)
         ) + POSE_NAME_SUFFIX
         pose_path = omni.usd.get_stage_next_free_path(stage, f"{poses_path}/{pose_name}", False)

@@ -237,6 +237,13 @@ running at `http://127.0.0.1:6000`.
    pose puts the tool where it was taught; a tool that sits differently on the real flange is
    corrected by the `transform` passed to `attach_tool`, not by teaching again.
 
+   A tool with its own TCP frame, a prim whose name starts with `tcp` such as `tcp_gripper` on
+   the Defitech surface gripper, is taught at that frame instead: the pose places a hidden TCP of
+   the robot named after the frame (`tcp_gripper`), which From Tool creates under the default TCP
+   or moves onto the frame first, so the pose's origin and its gizmo are where the tool works.
+   When the tool has several such prims, the first in stage order is used. `attach_tool` does not
+   add this TCP, so a program on the real robot adds it with `add_tcp` before moving to the pose.
+
    To teach a pose by joint positions instead, choose **Add Pose ▸ From Joint Positions**. A
    window opens with a slider and a value field per joint (degrees, or metres for a prismatic
    joint), starting at the robot's current joints; a typed value outside the joint limits is
@@ -416,6 +423,30 @@ in flight at that moment fails. An arm whose merged gripper was removed drives i
 afterwards; if the gripper was removed while the timeline was stopped, the arm's next
 `PUT /articulations` rebinds it. `DELETE /prims` stops the timeline around the removal, as Isaac
 Sim recommends, so the physics view never breaks.
+
+### Robot IOs
+
+Every registered articulation has the IOs of a simulated robot control box, the terminals a
+robot program switches to signal a machine. There are two, both bool outputs: `digital_out_0`
+and `digital_out_1`, each starting `false`.
+
+- `GET /articulations/{id}/ios/description` lists them as `{io, direction, value_type}`.
+- `GET /articulations/{id}/ios/values` answers `[{io, value}]` for every IO, or for the IOs named
+  with `?ios=digital_out_0&ios=...`.
+- `PUT /articulations/{id}/ios/values` takes `[{"io": "digital_out_0", "value": true}, ...]`, sets
+  the IOs in order and answers their values. An unknown IO answers 404 and a value of the wrong
+  type (`1` for a bool IO) 422; either way nothing is written.
+
+The values live in the bridge's memory, not in USD: saving the stage does not store them, and they
+return to `false` when the stage is closed or reopened.
+
+In an Action Graph, the **On IO Change** node (category *Telekinesis*) watches one IO. Set
+**Robot** to the robot's prim, the one it was registered for, and **IO** to the IO's name. Each
+time the IO changes value it fires **Change** and outputs the new value on **Boolean** (or
+**Integer** / **Float** for IOs of those types). Writing the value an IO already has fires
+nothing, and several changes written at once fire once each, one per evaluation. The node runs
+while the timeline plays. A
+Robot that is not a registered articulation, or an IO it does not have, logs a warning once.
 
 ### WebSocket routes
 

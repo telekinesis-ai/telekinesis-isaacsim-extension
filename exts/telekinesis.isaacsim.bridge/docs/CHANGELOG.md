@@ -1,4 +1,32 @@
 # Changelog
+## [0.12.3] - 2026-12-04
+### Added
+- Robot IOs: every registered articulation has two bool outputs of a simulated control box,
+  `digital_out_0` and `digital_out_1`, read and written through
+  `GET /articulations/{id}/ios/description`, `GET /articulations/{id}/ios/values` and
+  `PUT /articulations/{id}/ios/values`. The values are held in memory, not in USD.
+- The **On IO Change** Action Graph node (`telekinesis.isaacsim.bridge.OnIOChange`, category
+  *Telekinesis*) fires **Change** and outputs the new value each time the selected IO of the
+  selected robot changes. The extension now depends on `omni.graph` and `omni.graph.action`.
+- Cameras in the asset catalogue: IDS U3-36L0XC-C, IDS U3-36P0XCP-C-HQ, SensoPart VISOR V20 XE
+  (medium field of view), Zivid 2 M70 and RealSense D435i, as bundles under
+  `usd/cameras/<manufacturer>/`.
+### Changed
+- **Add Pose ▸ From Tool** on a tool with its own TCP frame, a prim whose name starts with `tcp`
+  such as `tcp_gripper` (the first in stage order when there are several), teaches that frame
+  instead of the tool's base: the pose places a hidden TCP of the robot named after the frame,
+  created under the default TCP or moved onto the frame first, and its origin and gizmo stand at
+  the frame. `telekinesis:pose:tcp` holds that name. Tools without such a frame, such as the
+  Robotiq Hand-E, still teach `tool_base`. Synapse's `attach_tool` adds only `tool_base`, so a
+  program adds the frame's TCP with `add_tcp`.
+- The catalogue's RealSense D405 is a new bundle, `usd/cameras/RealSense/RealSense_D405.zip`. The
+  previous `D405.zip` was about 22% oversized, sat 2.3 m from its root and placed the cameras
+  at the housing's front centre instead of at the left imager. The old file stays where it is.
+### Fixed
+- The Add Camera window lists cameras again. The local `assets_index.json` filed the D405 under
+  `usd/cameras/RealSense`, but the catalogue reads a category's entries from `usd/cameras`, so the
+  window found no cameras.
+
 ## [0.12.2] - 2026-12-01
 ### Changed
 - `PUT /articulations` with an `asset_info` naming a robot arm answers 422 when the prim is already
