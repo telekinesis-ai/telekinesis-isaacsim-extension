@@ -25,7 +25,7 @@ from .robot_overlay import RobotOverlay
 UNLIMITED_REVOLUTE_RANGE = 360.0
 # Width, in pixels, of the value field right of each joint's slider.
 JOINT_VALUE_FIELD_WIDTH = 80
-# Shown below Add while the Telekinesis Isaac Sim Server cannot be reached.
+# Shown below Add while the Telekinesis Isaac Sim Server is not connected.
 SERVER_UNREACHABLE_WARNING = (
     "The Telekinesis Isaac Sim Server is not connected. Start it with the command "
     "telekinesis-isaacsim-server, then select Connect in the menu "
@@ -53,10 +53,10 @@ class AddPoseFromJointPositionsWindow:
     the Stage window's eye icon, unless **Pose Visible After Add** is checked.
 
     The joints and **Add** are locked, with a yellow notice below saying how to connect, while the
-    Telekinesis Isaac Sim Server cannot be reached, since drawing the robot and adding the pose
-    both need it. The server is checked whenever the window opens, and the lock follows every
-    later request to the server, so connecting in the Telekinesis Isaac Sim Server window
-    unlocks the window. Failures are notified as warnings that stay until dismissed.
+    Telekinesis Isaac Sim Server is not connected: it cannot be reached, or was disconnected in
+    the Telekinesis Isaac Sim Server window. Drawing the robot and adding the pose both need it.
+    The server is checked whenever the window opens, and the lock follows the connection
+    afterwards, so connecting in the Telekinesis Isaac Sim Server window unlocks the window. Failures are notified as warnings that stay until dismissed.
 
     Example:
         window = AddPoseFromJointPositionsWindow(
@@ -74,7 +74,7 @@ class AddPoseFromJointPositionsWindow:
         self._pose_service = pose_service
         self._robot_overlay = robot_overlay
         self._server_client = server_client
-        server_client.on_reachability_changed = self._apply_server_reachability
+        server_client.connection_listeners.append(self._apply_server_connection)
         # The prim the window was opened on, which names the pose's TCP when it is a TCP; the
         # robot the window teaches and its tool, None for a robot without one. Set each time the
         # window is opened.
@@ -84,7 +84,7 @@ class AddPoseFromJointPositionsWindow:
         # One entry per joint: the joint's name, the value model its slider and field share,
         # and whether the joint is revolute, so its value is in degrees.
         self._joint_values: list[tuple[str, ui.AbstractValueModel, bool]] = []
-        # The joints' sliders and fields, locked while the server cannot be reached.
+        # The joints' sliders and fields, locked while the server is not connected.
         self._joint_widgets: list[ui.Widget] = []
 
         self._window = ui.Window(
@@ -164,8 +164,8 @@ class AddPoseFromJointPositionsWindow:
         self._window.visible = False
 
     def destroy(self):
-        """Stop following the server's reachability and release the window's widgets."""
-        self._server_client.on_reachability_changed = None
+        """Stop following the server connection and release the window's widgets."""
+        self._server_client.connection_listeners.remove(self._apply_server_connection)
         self._window.destroy()
 
     async def _open(self, robot_part_prim_path: str):
@@ -241,23 +241,23 @@ class AddPoseFromJointPositionsWindow:
                 )
                 self._joint_values.append((joint_name, value_model, revolute))
         self._window.visible = True
-        # Only whether the server answers matters here; the client records it in reachable.
+        # Only whether the server answers matters here; the client records it in connected.
         with contextlib.suppress(IsaacSimServerError):
             await self._server_client.list_robots()
-        self._apply_server_reachability(self._server_client.reachable)
+        self._apply_server_connection(self._server_client.connected)
 
-    def _apply_server_reachability(self, reachable: bool):
-        """Lock the joints and Add, and show the notice, while the server is not ``reachable``;
+    def _apply_server_connection(self, connected: bool):
+        """Lock the joints and Add, and show the notice, while the server is not ``connected``;
         otherwise unlock them and, while the window is open, draw the robot at the joints.
 
-        Also called by the server client whenever the server's reachability changes, e.g. when
-        Connect in the Telekinesis Isaac Sim Server window reaches a server that was down.
+        Also called by the server client whenever its connection changes, e.g. when Connect in
+        the Telekinesis Isaac Sim Server window reaches a server that was down.
         """
         for widget in self._joint_widgets:
-            widget.enabled = reachable
-        self._add_button.enabled = reachable
-        self._server_warning.visible = not reachable
-        if reachable and self._window.visible:
+            widget.enabled = connected
+        self._add_button.enabled = connected
+        self._server_warning.visible = not connected
+        if connected and self._window.visible:
             self._draw_robot_at_joints()
 
     def _on_joint_value_changed(
@@ -316,7 +316,7 @@ class AddPoseFromJointPositionsWindow:
             self._post_failure(f"Adding a pose failed: {error.detail}")
             return
         finally:
-            self._add_button.enabled = bool(self._server_client.reachable)
+            self._add_button.enabled = self._server_client.connected
         if self._pose_visible_model.get_value_as_bool():
             notification_manager.post_notification(f"Added pose {pose['prim_path']}.")
             return

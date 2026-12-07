@@ -1011,11 +1011,25 @@
       "bundle": "urdf/tools/suction_grippers/piab/piabpicobotelectric.zip"
     }
   ],
-  "usd/cameras/RealSense": [
+  "usd/attachments": [
     {
       "manufacturer": null,
+      "model": "RealSense Tilted Mount",
+      "identifier": "RealSense_Tilted_Mount",
+      "bundle": "usd/attachments/RealSense_Tilted_Mount.zip"
+    },
+    {
+      "manufacturer": null,
+      "model": "realsense regular mount",
+      "identifier": "realsense_regular_mount.obj",
+      "bundle": "usd/attachments/realsense_regular_mount.obj"
+    }
+  ],
+  "usd/cameras": [
+    {
+      "manufacturer": "RealSense",
       "model": "D405",
-      "identifier": "D405",
+      "identifier": "RealSense/D405",
       "bundle": "usd/cameras/RealSense/D405.zip"
     }
   ],

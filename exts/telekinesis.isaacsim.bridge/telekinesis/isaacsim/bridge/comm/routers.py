@@ -484,7 +484,7 @@ async def read_robot_ios(
     ios: list[str] | None = Query(default=None),
     robot_io_service=Depends(get_robot_io_service),
 ):
-    """The current values of the given IOs (``?ios=digital_out_0&ios=...``), or of every IO,
+    """The current values of the given IOs (``?ios=DO0&ios=...``), or of every IO,
     as ``{"io", "value"}``."""
     return robot_io_service.read_ios(articulation_id, ios)
 

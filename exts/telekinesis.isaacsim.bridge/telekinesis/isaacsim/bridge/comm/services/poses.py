@@ -1750,8 +1750,8 @@ async def _call_server(request):
             raise HTTPException(
                 422,
                 "The Telekinesis Isaac Sim Server no longer has this robot, e.g. because it "
-                "restarted. Press Connect in Telekinesis Isaac Sim Bridge ▸ Telekinesis Isaac "
-                "Sim Server.",
+                "restarted. Press Disconnect, then Connect, in Telekinesis Isaac Sim Bridge ▸ "
+                "Telekinesis Isaac Sim Server.",
             ) from error
         raise HTTPException(422 if error.status_code is not None else 503, str(error)) from error
 

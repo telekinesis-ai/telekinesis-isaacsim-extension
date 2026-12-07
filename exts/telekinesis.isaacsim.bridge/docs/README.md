@@ -427,13 +427,13 @@ Sim recommends, so the physics view never breaks.
 ### Robot IOs
 
 Every registered articulation has the IOs of a simulated robot control box, the terminals a
-robot program switches to signal a machine. There are two, both bool outputs: `digital_out_0`
-and `digital_out_1`, each starting `false`.
+robot program switches to signal a machine. There are sixteen, all bool and starting `false`:
+inputs `DI0`-`DI7` and outputs `DO0`-`DO7`, the names Synapse's `robot.io` uses.
 
 - `GET /articulations/{id}/ios/description` lists them as `{io, direction, value_type}`.
 - `GET /articulations/{id}/ios/values` answers `[{io, value}]` for every IO, or for the IOs named
-  with `?ios=digital_out_0&ios=...`.
-- `PUT /articulations/{id}/ios/values` takes `[{"io": "digital_out_0", "value": true}, ...]`, sets
+  with `?ios=DO0&ios=...`.
+- `PUT /articulations/{id}/ios/values` takes `[{"io": "DO0", "value": true}, ...]`, sets
   the IOs in order and answers their values. An unknown IO answers 404 and a value of the wrong
   type (`1` for a bool IO) 422; either way nothing is written.
 

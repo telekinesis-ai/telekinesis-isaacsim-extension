@@ -9,8 +9,8 @@
   Robotiq Hand-E, still teach `tool_base`. Synapse's `attach_tool` adds only `tool_base`, so a
   program adds the frame's TCP with `add_tcp`.
 ### Added
-- Robot IOs: every registered articulation has two bool outputs of a simulated control box,
-  `digital_out_0` and `digital_out_1`, read and written through
+- Robot IOs: every registered articulation has the bool IOs of a simulated control box, inputs
+  `DI0`-`DI7` and outputs `DO0`-`DO7` (the names Synapse's `robot.io` uses), read and written through
   `GET /articulations/{id}/ios/description`, `GET /articulations/{id}/ios/values` and
   `PUT /articulations/{id}/ios/values`. The values are held in memory, not in USD.
 - The **On IO Change** Action Graph node (`telekinesis.isaacsim.bridge.OnIOChange`, category
@@ -23,6 +23,19 @@
   in the stage and stores a different robot class name (`telekinesis:robot:class_name`). Before,
   the request bound the other robot, so a client for an Epson CX4 at `/World/ur10e` drove the
   UR10e with the Epson's kinematics. Prims without a stored class name are bound as before.
+- The Telekinesis Isaac Sim Server window connects when it is opened, and its button reads
+  **Disconnect** while connected and **Connect** otherwise. Before, the button always read
+  **Connect** and the status only told whether the server answered. **Disconnect** turns the
+  status red and stops the bridge from sending requests to the server until **Connect**: poses
+  are not solved meanwhile, and Add Pose From Joint Positions is locked. Reopening the window
+  after **Disconnect** leaves it disconnected. The status now follows every request the bridge
+  sends to the server, so a server that stops turns it red without reopening the window.
+- The Telekinesis Isaac Sim Server window no longer has a Robots line. A robot that fails to load
+  on **Connect** is notified as a warning instead.
+### Fixed
+- Add Camera listed no cameras, and `GET /asset_library/cameras` answered 404: the local
+  asset index filed the RealSense D405 under `usd/cameras/RealSense` instead of `usd/cameras`. It
+  is now listed as manufacturer `RealSense`, model `D405`.
 
 ## [0.12.1] - 2026-11-30
 ### Added

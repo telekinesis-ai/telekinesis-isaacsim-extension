@@ -33,23 +33,44 @@ class IsaacSimServerClient:
     background. Requests are sent with the standard library on a worker thread, so they never
     block Isaac Sim's event loop.
 
-    The client remembers whether the server answered its latest request in :attr:`reachable`,
-    and calls :attr:`on_reachability_changed` whenever that changes. An error answer counts as
-    reachable; only a server that cannot be reached counts as unreachable.
+    The client is :attr:`connected` while the server answered its latest request and the user
+    has not disconnected; an error answer counts as connected, only a server that cannot be
+    reached does not. Every callable in :attr:`connection_listeners` is called whenever
+    :attr:`connected` changes. After :meth:`disconnect`, every request fails without reaching
+    the server until :meth:`connect`.
 
     Example:
         client = IsaacSimServerClient()
+        await client.connect()
         robot = await client.create_robot("UniversalRobotsUR10E")
         robot["id"]  # "6f1c2b0e-8d3a-4c5e-9f7b-2a1d0c9e8b7a"
     """
 
     def __init__(self, base_url: str = ISAACSIM_SERVER_URL):
         self._base_url = base_url
-        # Whether the server answered the latest request; None before the first one.
-        self.reachable: bool | None = None
-        # Called on Isaac Sim's loop with the new value of reachable whenever it changes, so a
-        # window can lock the controls that need the server.
-        self.on_reachability_changed: Callable[[bool], None] | None = None
+        # Whether the server answered the latest request and the user has not disconnected.
+        self.connected = False
+        # Whether the user disconnected with disconnect() and has not connected again since.
+        self.disconnected_by_user = False
+        # Called on Isaac Sim's loop with the new value of connected whenever it changes, so a
+        # window can show the connection or lock the controls that need the server.
+        self.connection_listeners: list[Callable[[bool], None]] = []
+
+    async def connect(self):
+        """Let requests reach the server again after :meth:`disconnect`, and ask the server for
+        its robots, which makes the client :attr:`connected` when it answers.
+
+        Raises:
+            IsaacSimServerError: If the server is not reachable or answers with an error.
+        """
+        self.disconnected_by_user = False
+        await self.list_robots()
+
+    def disconnect(self):
+        """Stop sending requests to the server until :meth:`connect`; every request fails
+        meanwhile. The server's robots are left loaded."""
+        self.disconnected_by_user = True
+        self._record_connected(False)
 
     async def list_robots(self) -> list[dict]:
         """Return the description of every robot loaded on the server.
@@ -253,29 +274,37 @@ class IsaacSimServerClient:
 
     async def _request(self, method: str, path: str, body: dict | None = None):
         """Send one request on a worker thread and return the decoded JSON answer, or ``None``
-        for an empty one. Records whether the server answered in :attr:`reachable`.
+        for an empty one. Records whether the server answered in :attr:`connected`.
 
         Raises:
-            IsaacSimServerError: If the server is not reachable or answers with an error.
+            IsaacSimServerError: If the user disconnected, or the server is not reachable or
+                answers with an error.
         """
+        if self.disconnected_by_user:
+            raise IsaacSimServerError(
+                "Disconnected from the Telekinesis Isaac Sim Server. Press Connect in "
+                "Telekinesis Isaac Sim Bridge ▸ Telekinesis Isaac Sim Server."
+            )
         try:
             answer = await asyncio.get_running_loop().run_in_executor(
                 None, self._send_request, method, path, body
             )
         except IsaacSimServerError as error:
-            self._record_reachability(error.status_code is not None)
+            self._record_connected(error.status_code is not None)
             raise
-        self._record_reachability(True)
+        self._record_connected(True)
         return answer
 
-    def _record_reachability(self, reachable: bool):
-        """Store whether the server answered, and call :attr:`on_reachability_changed` when that
-        differs from before. Runs on Isaac Sim's loop."""
-        if reachable == self.reachable:
+    def _record_connected(self, connected: bool):
+        """Store whether the client is connected, and call every listener in
+        :attr:`connection_listeners` when that differs from before. Runs on Isaac Sim's loop."""
+        # A request sent before disconnect() may answer after it.
+        connected = connected and not self.disconnected_by_user
+        if connected == self.connected:
             return
-        self.reachable = reachable
-        if self.on_reachability_changed is not None:
-            self.on_reachability_changed(reachable)
+        self.connected = connected
+        for listener in list(self.connection_listeners):
+            listener(connected)
 
     def _send_request(self, method: str, path: str, body: dict | None):
         """Send one request and wait for the answer. Runs on a worker thread.
