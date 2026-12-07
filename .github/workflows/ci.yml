@@ -55,6 +55,10 @@ jobs:
             echo "$CHANGELOG has no '## [$VERSION]' section."
             exit 1
           fi
+          if grep -q "^## \[$VERSION\] - Unreleased" "$CHANGELOG"; then
+            echo "Replace 'Unreleased' in the '## [$VERSION]' section of $CHANGELOG with the release date."
+            exit 1
+          fi
 
   release:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
@@ -104,4 +108,22 @@ jobs:
           git config user.email "41898729+github-actions[bot]@users.noreply.github.com"
           git checkout -B develop origin/develop
           git merge --no-edit "$GITHUB_SHA"
+          git push origin develop
+      # develop holds the next release version: bump the patch number and open its changelog
+      # section. A develop that someone already bumped past the release is left as it is.
+      - name: Bump develop to the next patch version
+        if: steps.version.outputs.exists != 'true'
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          NEXT=$(python -c "import os; a, b, c = os.environ['VERSION'].split('.'); print(f'{a}.{b}.{int(c) + 1}')")
+          CURRENT=$(python -c "import tomllib; print(tomllib.load(open('$EXTENSION_TOML','rb'))['package']['version'])")
+          if [ "$CURRENT" != "$VERSION" ]; then
+            echo "develop is at $CURRENT, not the released $VERSION; leaving it as it is."
+            exit 0
+          fi
+          sed -i "s/^version = \"$VERSION\"/version = \"$NEXT\"/" "$EXTENSION_TOML"
+          sed -i "0,/^## \[/s//## [$NEXT] - Unreleased\n\n## [/" "$CHANGELOG"
+          git add "$EXTENSION_TOML" "$CHANGELOG"
+          git commit -m "chore: bump version to $NEXT [skip ci]"
           git push origin develop

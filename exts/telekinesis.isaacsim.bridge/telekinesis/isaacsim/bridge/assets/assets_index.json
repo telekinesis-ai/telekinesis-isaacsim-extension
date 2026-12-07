@@ -1011,26 +1011,42 @@
       "bundle": "urdf/tools/suction_grippers/piab/piabpicobotelectric.zip"
     }
   ],
-  "usd/attachments": [
-    {
-      "manufacturer": null,
-      "model": "RealSense Tilted Mount",
-      "identifier": "RealSense_Tilted_Mount",
-      "bundle": "usd/attachments/RealSense_Tilted_Mount.zip"
-    },
-    {
-      "manufacturer": null,
-      "model": "realsense regular mount",
-      "identifier": "realsense_regular_mount.obj",
-      "bundle": "usd/attachments/realsense_regular_mount.obj"
-    }
-  ],
   "usd/cameras": [
     {
       "manufacturer": "RealSense",
       "model": "D405",
-      "identifier": "RealSense/D405",
-      "bundle": "usd/cameras/RealSense/D405.zip"
+      "identifier": "RealSense/RealSense_D405",
+      "bundle": "usd/cameras/RealSense/RealSense_D405.zip"
+    },
+    {
+      "manufacturer": "RealSense",
+      "model": "D435i",
+      "identifier": "RealSense/RealSense_D435i",
+      "bundle": "usd/cameras/RealSense/RealSense_D435i.zip"
+    },
+    {
+      "manufacturer": "IDS",
+      "model": "U3-36L0XC-C",
+      "identifier": "IDS/IDS_U3_36L0XC_C",
+      "bundle": "usd/cameras/IDS/IDS_U3_36L0XC_C.zip"
+    },
+    {
+      "manufacturer": "IDS",
+      "model": "U3-36P0XCP-C-HQ",
+      "identifier": "IDS/IDS_U3_36P0XCP_C_HQ",
+      "bundle": "usd/cameras/IDS/IDS_U3_36P0XCP_C_HQ.zip"
+    },
+    {
+      "manufacturer": "SensoPart",
+      "model": "VISOR V20 XE (medium field of view)",
+      "identifier": "SensoPart/SensoPart_VISOR_V20_XE_M",
+      "bundle": "usd/cameras/SensoPart/SensoPart_VISOR_V20_XE_M.zip"
+    },
+    {
+      "manufacturer": "Zivid",
+      "model": "2 M70",
+      "identifier": "Zivid/Zivid_2_M70",
+      "bundle": "usd/cameras/Zivid/Zivid_2_M70.zip"
     }
   ],
   "usd/conveyors": [
