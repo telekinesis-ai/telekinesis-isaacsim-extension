@@ -143,9 +143,12 @@ docstrings or comments; pylint reports those as `line-too-long` and they must be
 
 A PR into `main` (a release) additionally needs:
 
-- `version` in `exts/telekinesis.isaacsim.bridge/config/extension.toml` bumped to a version that
-  has no `v<VERSION>` tag yet;
-- a `## [<VERSION>]` section in `exts/telekinesis.isaacsim.bridge/docs/CHANGELOG.md`.
+- `version` in `exts/telekinesis.isaacsim.bridge/config/extension.toml` set to a version that
+  has no `v<VERSION>` tag yet. CI bumps `develop` to the next patch version after each release,
+  so this only needs changing for a minor or major release;
+- a dated `## [<VERSION>]` section in `exts/telekinesis.isaacsim.bridge/docs/CHANGELOG.md`.
+  After a release, CI opens it as `## [<VERSION>] - Unreleased`; replace `Unreleased` with the
+  release date.
 
 To upgrade ruff or FastAPI, change the version in both this section and
 `.github/workflows/ci.yml`, then rerun all of the above and commit the result.
@@ -158,25 +161,28 @@ To upgrade ruff or FastAPI, change the version in both this section and
 |---|---|---|
 | PR into `develop` or `main` | `verify-lint` | `ruff check`, `ruff format --check`, `pylint`, and fails if `public/openapi.json` is not regenerated and committed |
 | PR into `main` | `verify-release-version` | Fails if tag `v<VERSION>` already exists or `CHANGELOG.md` has no `## [<VERSION>]` section |
-| Push to `main` | `release` | Packages the ZIP, creates tag `v<VERSION>` on the pushed commit, publishes the GitHub release with the changelog section and ZIP, then merges `main` back into `develop` |
+| Push to `main` | `release` | Packages the ZIP, creates tag `v<VERSION>` on the pushed commit, publishes the GitHub release with the changelog section and ZIP, merges `main` back into `develop`, then bumps `develop` to the next patch version with a `## [<NEXT>] - Unreleased` changelog section |
 
 The `release` job does nothing if tag `v<VERSION>` already exists, so pushes to `main` without a
 version bump are safe.
 
 With CI, a release is:
 
-1. On `develop`: bump `version` in `extension.toml`, add the `## [<VERSION>]` changelog section,
-   regenerate `public/openapi.json`, push.
+1. On `develop`: fill in the `## [<VERSION>]` changelog section and replace `Unreleased` with the
+   date (for a minor or major release, also set `version` in `extension.toml` and rename the
+   section), regenerate `public/openapi.json`, push.
 2. Open a PR `develop` → `main` and **squash merge** it once checks pass.
-3. CI tags, releases and reconnects `develop`. NVIDIA's crawler picks the release up nightly.
+3. CI tags, releases, reconnects `develop` and bumps it to the next patch version. NVIDIA's
+   crawler picks the release up nightly.
 
 One-time GitHub setup, in addition to [2.1](#21-one-time-repository-setup):
 
 - **Settings ▸ Actions ▸ General ▸ Workflow permissions**: *Read and write permissions*.
 - `develop` must accept direct pushes from the workflow's `GITHUB_TOKEN`, which cannot be added
   to a bypass list. If a branch protection rule or ruleset blocks direct pushes to `develop`, the
-  final reconnect step fails (the release itself is already published by then); run
-  `git checkout develop && git merge main && git push origin develop` by hand instead.
+  final reconnect and bump steps fail (the release itself is already published by then); run
+  `git checkout develop && git merge main && git push origin develop` by hand instead, then bump
+  `version` and add the next `## [<NEXT>] - Unreleased` changelog section.
 - Optional: **Settings ▸ Environments ▸ `release`** ▸ add required reviewers to make every
   release wait for a manual approval.
 
