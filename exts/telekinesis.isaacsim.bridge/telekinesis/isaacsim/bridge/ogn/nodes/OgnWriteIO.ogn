@@ -26,7 +26,7 @@
             },
             "io": {
                 "type": "string",
-                "description": "Name of the robot's IO: DI0-DI7 or DO0-DO7",
+                "description": "Name of the robot's IO, such as DI0 or DO0; use an IO the robot's controller has",
                 "metadata": {
                     "uiName": "IO"
                 },

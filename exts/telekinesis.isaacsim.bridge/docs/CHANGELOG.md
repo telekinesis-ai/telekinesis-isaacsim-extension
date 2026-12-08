@@ -6,8 +6,10 @@
   Read IO outputs the selected IO's value and Write IO sets the IO to the input of its value type,
   as `PUT /articulations/{id}/ios/values` does; both then execute **Exec Out**.
 ### Changed
-- Robot IOs: every registered articulation has inputs `DI0`-`DI23` and outputs `DO0`-`DO23`
-  instead of `DI0`-`DI7` and `DO0`-`DO7`, enough for the largest controllers Synapse documents.
+- Robot IOs: every registered articulation has a generic set of IOs, large enough for any
+  supported controller, instead of the eight inputs and outputs of a Universal Robots controller
+  (now `DI0`-`DI23` and `DO0`-`DO23`). It does not model a specific controller, so it also
+  accepts IOs a given real controller lacks.
 
 ## [0.12.3] - 2026-12-04
 ### Added
