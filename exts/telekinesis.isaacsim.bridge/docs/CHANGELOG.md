@@ -1,5 +1,10 @@
 # Changelog
 ## [0.12.4] - Unreleased
+### Added
+- The **Read IO** and **Write IO** Action Graph nodes (`telekinesis.isaacsim.bridge.ReadIO` and
+  `telekinesis.isaacsim.bridge.WriteIO`, category *Telekinesis*). Each time **Exec In** executes,
+  Read IO outputs the selected IO's value and Write IO sets the IO to the input of its value type,
+  as `PUT /articulations/{id}/ios/values` does; both then execute **Exec Out**.
 
 ## [0.12.3] - 2026-12-04
 ### Added

@@ -1,0 +1,67 @@
+{
+    "ReadIO": {
+        "version": 1,
+        "description": "Reads the current value of the selected IO of a robot's control box.",
+        "language": "Python",
+        "categories": {
+            "Telekinesis": "Telekinesis"
+        },
+        "metadata": {
+            "uiName": "Read IO"
+        },
+        "inputs": {
+            "exec_in": {
+                "type": "execution",
+                "description": "Reads the IO when it executes",
+                "metadata": {
+                    "uiName": "Exec In"
+                }
+            },
+            "robot": {
+                "type": "target",
+                "description": "The robot's prim, the prim it was registered as an articulation for",
+                "metadata": {
+                    "uiName": "Robot"
+                }
+            },
+            "io": {
+                "type": "string",
+                "description": "Name of the robot's IO: DI0-DI7 or DO0-DO7",
+                "metadata": {
+                    "uiName": "IO"
+                },
+                "default": ""
+            }
+        },
+        "outputs": {
+            "exec_out": {
+                "type": "execution",
+                "description": "Executes once the IO is read",
+                "metadata": {
+                    "uiName": "Exec Out"
+                }
+            },
+            "value_bool": {
+                "type": "bool",
+                "description": "The value if the IO holds boolean values",
+                "metadata": {
+                    "uiName": "Boolean"
+                }
+            },
+            "value_int": {
+                "type": "int",
+                "description": "The value if the IO holds integer values",
+                "metadata": {
+                    "uiName": "Integer"
+                }
+            },
+            "value_float": {
+                "type": "float",
+                "description": "The value if the IO holds float values",
+                "metadata": {
+                    "uiName": "Float"
+                }
+            }
+        }
+    }
+}

@@ -448,6 +448,16 @@ nothing, and several changes written at once fire once each, one per evaluation.
 while the timeline plays. A
 Robot that is not a registered articulation, or an IO it does not have, logs a warning once.
 
+The **Read IO** and **Write IO** nodes (category *Telekinesis*) take the same **Robot** and
+**IO** and act each time **Exec In** executes. Read IO outputs the IO's current value on
+**Boolean** (or **Integer** / **Float**). Write IO sets the IO to its **Boolean** (or
+**Integer** / **Float**) input, the one of the IO's value type, and outputs the IO's value
+after the write. Its write is the one `PUT /articulations/{id}/ios/values` makes: On IO Change
+nodes watching the IO fire, and every client reading it sees the new value. Both nodes then
+execute **Exec Out**. A Robot or IO that is not set, a Robot that is not a registered
+articulation, or an IO it does not have logs a warning on every execution, and **Exec Out**
+does not execute.
+
 ### WebSocket routes
 
 WebSocket routes cannot be described in OpenAPI, so Swagger UI does not list them. There are two,
