@@ -427,8 +427,9 @@ Sim recommends, so the physics view never breaks.
 ### Robot IOs
 
 Every registered articulation has the IOs of a simulated robot control box, the terminals a
-robot program switches to signal a machine. There are sixteen, all bool and starting `false`:
-inputs `DI0`-`DI7` and outputs `DO0`-`DO7`, the names Synapse's `robot.io` uses.
+robot program switches to signal a machine. There are forty-eight, all bool and starting `false`:
+inputs `DI0`-`DI23` and outputs `DO0`-`DO23`, the names Synapse's `robot.io` uses. A real
+controller may have fewer; a program meant for hardware uses only the IOs its controller has.
 
 - `GET /articulations/{id}/ios/description` lists them as `{io, direction, value_type}`.
 - `GET /articulations/{id}/ios/values` answers `[{io, value}]` for every IO, or for the IOs named

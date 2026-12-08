@@ -15,10 +15,11 @@ from collections.abc import Callable
 
 # Every robot's control box has these IOs: name -> (direction, value type, default).
 # The direction is seen from the robot program: it writes its outputs. The names are
-# the ones Synapse's robot.io uses on every robot brand and on hardware.
+# the ones Synapse's robot.io uses on every robot brand and on hardware. 24 of each covers
+# the largest controllers Synapse documents; a real controller may have fewer.
 ROBOT_IOS = {
-    **{f"DI{index}": ("input", bool, False) for index in range(8)},
-    **{f"DO{index}": ("output", bool, False) for index in range(8)},
+    **{f"DI{index}": ("input", bool, False) for index in range(24)},
+    **{f"DO{index}": ("output", bool, False) for index in range(24)},
 }
 
 IOValue = bool | int | float
