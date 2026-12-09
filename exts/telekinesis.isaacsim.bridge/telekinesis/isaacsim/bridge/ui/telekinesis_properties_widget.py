@@ -8,7 +8,7 @@ from fastapi import HTTPException
 from omni import ui
 from omni.kit import notification_manager
 from omni.kit.property import usd as property_usd
-from pxr import Sdf, Usd
+from pxr import Sdf, Usd, Vt
 
 from ..comm.services.articulations import ROBOT_DEFAULT_TCP_ATTRIBUTE
 from ..comm.services.poses import (
@@ -29,25 +29,22 @@ LEADING_PROPERTIES = [
 # Decimals a floating-point array is shown with: the precision omni.ui's number fields default
 # to, which the Transform section shows, e.g. 0.59722.
 ARRAY_DECIMALS = 5
-FLOATING_POINT_ARRAY_TYPES = {
-    Sdf.ValueTypeNames.DoubleArray,
-    Sdf.ValueTypeNames.FloatArray,
-    Sdf.ValueTypeNames.HalfArray,
-}
+FLOATING_POINT_ARRAY_VALUE_TYPES = (Vt.DoubleArray, Vt.FloatArray, Vt.HalfArray)
 
 
-class RoundedArrayAttributeModel(property_usd.UsdAttributeModel):
-    """The value of a floating-point array attribute, shown with :data:`ARRAY_DECIMALS` decimals
-    and trailing zeros dropped, as the Transform section shows numbers, e.g. ``[0.59722, 180.0]``.
-    Only the text is rounded: the attribute keeps every digit."""
+class ReadOnlyAttributeModel(property_usd.UsdAttributeModel):
+    """The value of an attribute Kit has no editor for, such as an array, as text. A
+    floating-point array is shown with :data:`ARRAY_DECIMALS` decimals and trailing zeros dropped,
+    as the Transform section shows numbers, e.g. ``[0.59722, 180.0]``; only the text is rounded,
+    the attribute keeps every digit. Any other value is shown as Kit shows it."""
 
     def get_value_as_string(self, elide_big_array: bool = True) -> str:
-        """Return the array as ``[a, b, ...]`` with each value rounded, or ``""`` when the
-        attribute has no value."""
+        """Return the value as text, a floating-point array as ``[a, b, ...]`` with each value
+        rounded, or ``""`` when the attribute has no value."""
         self._update_value()
-        if self._value is None:
-            return ""
-        return "[" + ", ".join(_format_rounded(value) for value in self._value) + "]"
+        if isinstance(self._value, FLOATING_POINT_ARRAY_VALUE_TYPES):
+            return "[" + ", ".join(_format_rounded(value) for value in self._value) + "]"
+        return super().get_value_as_string(elide_big_array)
 
 
 def _format_rounded(value: float) -> str:
@@ -110,9 +107,11 @@ class TelekinesisPropertiesWidget(property_usd.UsdPropertiesWidget):
         ]
 
     def _customize_props_layout(self, props: list) -> list:
-        """Label each property without the ``telekinesis:`` prefix the whole section shares,
+        """Label each property without the ``telekinesis:`` prefix the whole section shares, and
+        a pose's robot as ``robot``,
         put a pose's robot, active TCP and its pose first, build the active TCP as a dropdown,
-        and show floating-point arrays rounded."""
+        and build every attribute Kit shows in a disabled field, those of a type it has no editor
+        for such as arrays, in a read-only one instead."""
         props = super()._customize_props_layout(props)
         props.sort(
             key=lambda prop: (
@@ -122,17 +121,22 @@ class TelekinesisPropertiesWidget(property_usd.UsdPropertiesWidget):
             )
         )
         for prop in props:
-            prop.override_display_name(prop.prop_name.removeprefix(TELEKINESIS_PROPERTY_PREFIX))
+            prop.override_display_name(
+                "robot"
+                if prop.prop_name == POSE_ROBOT_RELATIONSHIP
+                else prop.prop_name.removeprefix(TELEKINESIS_PROPERTY_PREFIX)
+            )
             if prop.prop_name == POSE_ACTIVE_TCP_ATTRIBUTE:
                 prop.build_fn = self._build_active_tcp_dropdown
             elif (
-                property_usd.UsdPropertiesWidgetBuilder.get_type_name(prop.metadata)
-                in FLOATING_POINT_ARRAY_TYPES
+                prop.property_type is Usd.Attribute
+                and property_usd.UsdPropertiesWidgetBuilder.get_type_name(prop.metadata).type
+                not in property_usd.UsdPropertiesWidgetBuilder.widget_builder_table
             ):
-                prop.build_fn = self._build_rounded_array_field
+                prop.build_fn = self._build_read_only_field
         return props
 
-    def _build_rounded_array_field(
+    def _build_read_only_field(
         self,
         stage: Usd.Stage,
         attr_name: str,
@@ -141,24 +145,30 @@ class TelekinesisPropertiesWidget(property_usd.UsdPropertiesWidget):
         prim_paths: list[Sdf.Path],
         additional_label_kwargs: dict | None,
         additional_widget_kwargs: dict | None,
-    ) -> RoundedArrayAttributeModel:
-        """Build the label and read-only field of the floating-point array ``attr_name``, as
-        Kit's builder shows an array, with its values rounded; called by the Property window with
-        the arguments of its property builders. Returns the field's model, which the section
-        refreshes whenever the attribute changes, e.g. while the pose is dragged."""
+    ) -> ReadOnlyAttributeModel:
+        """Build the label and read-only field of the attribute ``attr_name``, where Kit's
+        builder would show a disabled one, with the text selectable for copying and a
+        floating-point array rounded; called by the Property window with the arguments of its
+        property builders. Returns the field's model, which the section refreshes whenever the
+        attribute changes, e.g. while the pose is dragged."""
         with ui.HStack(spacing=4):
             property_usd.UsdPropertiesWidgetBuilder.create_label(
                 attr_name, metadata, additional_label_kwargs
             )
-            model = RoundedArrayAttributeModel(
+            model = ReadOnlyAttributeModel(
                 stage, [path.AppendProperty(attr_name) for path in prim_paths], False, metadata
             )
+            # Read-only rather than disabled, so the text can still be selected and copied.
             ui.StringField(
                 model=model,
                 name="models_readonly",
-                enabled=False,
-                tooltip=f"Rounded to {ARRAY_DECIMALS} decimals; the attribute keeps every digit, "
-                "which Raw USD Properties shows",
+                read_only=True,
+                tooltip=(
+                    f"Rounded to {ARRAY_DECIMALS} decimals; the attribute keeps every digit, "
+                    "which Raw USD Properties shows"
+                    if isinstance(model.get_value(), FLOATING_POINT_ARRAY_VALUE_TYPES)
+                    else ""
+                ),
             )
         return model
 
