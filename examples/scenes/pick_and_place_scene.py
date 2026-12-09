@@ -102,8 +102,8 @@ TAUGHT_POSES = {
 }
 # The extension's pose tags, and the see-through blue of a reachable pose's ghost.
 POSE_ROBOT_RELATIONSHIP = "telekinesis:pose:robot"
-POSE_TCP_ATTRIBUTE = "telekinesis:pose:tcp"
-POSE_IN_BASE_FRAME_ATTRIBUTE = "telekinesis:pose:pose_in_base_frame"
+POSE_ACTIVE_TCP_ATTRIBUTE = "telekinesis:pose:active_tcp"
+POSE_ACTIVE_TCP_POSE_IN_BASE_FRAME_ATTRIBUTE = "telekinesis:pose:active_tcp_pose_in_base_frame"
 POSE_JOINT_NAMES_ATTRIBUTE = "telekinesis:pose:joint_names"
 POSE_JOINT_POSITIONS_ATTRIBUTE = "telekinesis:pose:joint_positions"
 POSE_REACHABLE_ATTRIBUTE = "telekinesis:pose:reachable"
@@ -301,10 +301,12 @@ def create_taught_poses(stage: Usd.Stage) -> None:
 
         pose_prim = pose_mesh.GetPrim()
         pose_prim.CreateRelationship(POSE_ROBOT_RELATIONSHIP).SetTargets([Sdf.Path(ROBOT_PATH)])
-        pose_prim.CreateAttribute(POSE_TCP_ATTRIBUTE, Sdf.ValueTypeNames.String).Set(TOOL_BASE_TCP)
-        pose_prim.CreateAttribute(POSE_IN_BASE_FRAME_ATTRIBUTE, Sdf.ValueTypeNames.DoubleArray).Set(
-            taught_pose["pose"]
+        pose_prim.CreateAttribute(POSE_ACTIVE_TCP_ATTRIBUTE, Sdf.ValueTypeNames.String).Set(
+            TOOL_BASE_TCP
         )
+        pose_prim.CreateAttribute(
+            POSE_ACTIVE_TCP_POSE_IN_BASE_FRAME_ATTRIBUTE, Sdf.ValueTypeNames.DoubleArray
+        ).Set(taught_pose["pose"])
         pose_prim.CreateAttribute(POSE_JOINT_NAMES_ATTRIBUTE, Sdf.ValueTypeNames.StringArray).Set(
             POSE_JOINT_NAMES
         )

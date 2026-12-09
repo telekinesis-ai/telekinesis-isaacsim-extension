@@ -27,6 +27,7 @@ import carb
 import omni
 import omni.kit.commands
 import omni.kit.context_menu
+import omni.kit.window.property
 import omni.physx as _physx
 import omni.timeline
 import omni.usd
@@ -56,7 +57,12 @@ from .ui.convert_to_frame_pose_window import ConvertToFramePoseWindow
 from .ui.isaacsim_server_window import IsaacSimServerWindow
 from .ui.robot_overlay import RobotOverlay
 from .ui.teaching_tool_bar import TeachingToolBar
+from .ui.telekinesis_properties_widget import TelekinesisPropertiesWidget
 from .ui_builder import UIBuilder
+
+
+# Name the Telekinesis Properties section is registered under in the Property window.
+TELEKINESIS_PROPERTIES_WIDGET_NAME = "telekinesis_properties"
 
 
 def get_bridge_server() -> BridgeServer:
@@ -212,6 +218,12 @@ class Extension(omni.ext.IExt):
         )
         self._add_tcp_window = AddTcpWindow(self._pose_service)
         self._convert_to_frame_pose_window = ConvertToFramePoseWindow(self._pose_service)
+        # In the Property window's top stack, so it stands above Raw USD Properties.
+        omni.kit.window.property.get_window().register_widget(
+            "prim",
+            TELEKINESIS_PROPERTIES_WIDGET_NAME,
+            TelekinesisPropertiesWidget(self._pose_service),
+        )
 
         # Shown at the top of the right-click menu in the Stage panel and viewport. The returned
         # subscription keeps the entry alive; dropping it in on_shutdown removes it.
@@ -325,6 +337,9 @@ class Extension(omni.ext.IExt):
         self._add_pose_from_tcp_window.destroy()
         self._add_tcp_window.destroy()
         self._convert_to_frame_pose_window.destroy()
+        omni.kit.window.property.get_window().unregister_widget(
+            "prim", TELEKINESIS_PROPERTIES_WIDGET_NAME
+        )
         self._robot_overlay.destroy()
         self._teaching_tool_bar.destroy()
         self._pose_service.follow_stage(None)

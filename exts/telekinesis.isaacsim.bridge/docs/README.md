@@ -348,15 +348,15 @@ running at `http://127.0.0.1:6000`.
    poses stored it. Set the Synapse robot's `active_tcp` to `tcp` before passing the pose to its
    `pick` and `place`; `attach_tool` adds `tool_base`, and another TCP is given with
    `robot.add_tcp(name, offset)`, the offset shown below. Reading the poses needs no server once the robot stores its base frame. The same
-   pose is stored on the pose as `telekinesis:pose:pose_in_base_frame`, so it can also be read
-   in the Property window and written into a program that runs without Isaac Sim.
+   pose is stored on the pose as `telekinesis:pose:active_tcp_pose_in_base_frame`, so it can also be
+   read in the Property window's **Telekinesis Properties** section and written into a program that runs without Isaac Sim.
    `examples/ur10e_hande_teach_pick_place.py` picks at poses named `pick_pose*` and places in a
    row from the pose named `start_place_pose`, reading them from Isaac Sim or, on the real robot,
    from values written into the script.
 
 A pose is a single `Mesh` with no physics, saved with the stage. Its origin is the TCP it places,
-and it stores `telekinesis:pose:robot` (its robot), `telekinesis:pose:tcp` (that TCP's name),
-`telekinesis:pose:pose_in_base_frame`
+and it stores `telekinesis:pose:robot` (its robot), `telekinesis:pose:active_tcp` (that TCP's
+name), `telekinesis:pose:active_tcp_pose_in_base_frame`
 (the `pose` above), `telekinesis:pose:joint_names`, `telekinesis:pose:joint_positions` (radians)
 and `telekinesis:pose:reachable`. Poses need a
 stage in metres. When the server is not running, adding a pose reports it and a moved pose keeps

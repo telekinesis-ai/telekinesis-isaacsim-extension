@@ -5,7 +5,22 @@
   `telekinesis.isaacsim.bridge.WriteIO`, category *Telekinesis*). Each time **Exec In** executes,
   Read IO outputs the selected IO's value and Write IO sets the IO to the input of its value type,
   as `PUT /articulations/{id}/ios/values` does; both then execute **Exec Out**.
+- The **Telekinesis Properties** section of the Property window, above Raw USD Properties. It
+  lists the `telekinesis:` properties of the selected prim, e.g. a robot, a TCP, a pose or a
+  registered device, and is shown when one such prim is selected. Each is labelled without the
+  `telekinesis:` prefix, e.g. `pose:active_tcp`, and floating-point arrays such as
+  `pose:joint_positions` are shown with 5 decimals, as the Transform section shows numbers; the
+  stored values keep every digit. On a pose it starts with the
+  robot, `active_tcp` and `active_tcp_pose_in_base_frame`. `active_tcp` is a dropdown of the robot's
+  default TCP and the TCPs it has, such as `tool_base` once Add Tool placed it. Picking one keeps
+  the pose's joints and moves the pose's origin to where that TCP is for them, so
+  `active_tcp_pose_in_base_frame` becomes that TCP's pose. A ghost, of the tool or of the whole
+  robot, keeps its look and place; a frame pose's arrows move with the origin.
 ### Changed
+- The pose tags `telekinesis:pose:tcp` and `telekinesis:pose:pose_in_base_frame` are renamed
+  `telekinesis:pose:active_tcp` and `telekinesis:pose:active_tcp_pose_in_base_frame`. A pose that
+  stores an old name is given the new one when its stage is opened. `GET /teaching/poses` is
+  unchanged: it still returns `tcp` and `pose`.
 - Robot IOs: every registered articulation has a generic set of IOs, large enough for any
   supported controller, instead of the eight inputs and outputs of a Universal Robots controller
   (now `DI0`-`DI23` and `DO0`-`DO23`). It does not model a specific controller, so it also

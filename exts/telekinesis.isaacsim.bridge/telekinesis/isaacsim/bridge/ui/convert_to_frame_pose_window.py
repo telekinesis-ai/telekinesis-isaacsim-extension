@@ -11,7 +11,7 @@ from omni.kit import notification_manager
 from omni.kit.window.property import templates
 from pxr import Sdf
 
-from ..comm.services.poses import POSE_ROBOT_RELATIONSHIP, POSE_TCP_ATTRIBUTE, PoseService
+from ..comm.services.poses import POSE_ACTIVE_TCP_ATTRIBUTE, POSE_ROBOT_RELATIONSHIP, PoseService
 from .add_asset_window import BUTTON_ROW_GAP, BUTTON_WIDTH, WINDOW_WIDTH
 
 # Height, in pixels, the window opens at: it has fewer rows than the Add windows.
@@ -104,7 +104,7 @@ class ConvertToFramePoseWindow:
         default_tcp_name = Sdf.Path(default_tcp_prim_path).name
         labels = [f"Default TCP ({default_tcp_name})"]
         labels += list(self._pose_service.robot_tcp_paths(robot_prim_path))
-        pose_tcp_names = {prim.GetAttribute(POSE_TCP_ATTRIBUTE).Get() for prim in pose_prims}
+        pose_tcp_names = {prim.GetAttribute(POSE_ACTIVE_TCP_ATTRIBUTE).Get() for prim in pose_prims}
         pose_tcp_name = pose_tcp_names.pop() if len(pose_tcp_names) == 1 else None
         self._tcp_dropdown.set_items(
             labels, select_index=labels.index(pose_tcp_name) if pose_tcp_name in labels else 0
