@@ -41,23 +41,35 @@ def main():
     # The robot base stands on its mount beside the tray table:
     #   world -> robot_base -> pocket_<i> / machine
     tree = tftree.TransformTree(root_name="world")
-    tree.add(source_name="world", target_name="robot_base", transform=[-2.693, -1.559, 1.230, 0, 0, 0], rot_type="deg")
+    tree.add(
+        source_name="world",
+        target_name="robot_base",
+        transform=[-2.693, -1.559, 1.230, 0, 0, 0],
+        rot_type="deg",
+    )
 
     # Poses of the gripper TCP, taught in Isaac Sim.
     # Replace with your poses if you taught your own.
     start_pocket_pose = [-0.142, 0.485, -0.119, 180, 0, 90]  # tray pocket nearest the robot
     machine_pose = [-0.043, -1.084, 0.287, 180, 0, 180]  # blank on the machine's fixture
 
-    # The tray pockets: 4 x 4, 0.18 m apart in -x and 0.162 m apart in +y, as offsets from the first pocket.
+    # The tray pockets: 4 x 4, 0.18 m apart in -x and 0.162 m apart in +y, as offsets from the
+    # first pocket.
     pockets = tfpattern.generate_grid(columns=4, rows=4, pitch=[-0.18, 0.162])
     for i, pocket in enumerate(pockets):
         tree.add(
             source_name="robot_base",
             target_name=f"pocket_{i}",
-            transform=[start_pocket_pose[0] + pocket.x, start_pocket_pose[1] + pocket.y, *start_pocket_pose[2:]],
+            transform=[
+                start_pocket_pose[0] + pocket.x,
+                start_pocket_pose[1] + pocket.y,
+                *start_pocket_pose[2:],
+            ],
             rot_type="deg",
         )
-    tree.add(source_name="robot_base", target_name="machine", transform=machine_pose, rot_type="deg")
+    tree.add(
+        source_name="robot_base", target_name="machine", transform=machine_pose, rot_type="deg"
+    )
 
     # Draw every frame as small axes in Rerun, to check the targets before the robot moves.
     tree.visualize_rerun(axis_len=0.05, recording_stream=recording)
@@ -71,7 +83,9 @@ def main():
         robot.connect(simulation_prim_path="/World/UR10e_assembly/UR10e")
         robot.visualize_rerun(
             recording_stream=recording,
-            transform_in_world=tree.lookup_transform(source_name="world", target_name="robot_base", rot_type="deg"),
+            transform_in_world=tree.lookup_transform(
+                source_name="world", target_name="robot_base", rot_type="deg"
+            ),
         )
 
         # =========================== Connect Gripper ================================
@@ -107,8 +121,12 @@ def main():
         robot.set_joint_positions(joint_positions=facing_tray)
 
         for i in range(len(pockets)):
-            pocket = tree.lookup_transform(source_name="robot_base", target_name=f"pocket_{i}", rot_type="deg")
-            machine = tree.lookup_transform(source_name="robot_base", target_name="machine", rot_type="deg")
+            pocket = tree.lookup_transform(
+                source_name="robot_base", target_name=f"pocket_{i}", rot_type="deg"
+            )
+            machine = tree.lookup_transform(
+                source_name="robot_base", target_name="machine", rot_type="deg"
+            )
 
             # Pick the blank: go to 0.35 m above it, move down, close the gripper, lift.
             robot.pick(pick_pose=pocket, approach_offset_z=0.35)

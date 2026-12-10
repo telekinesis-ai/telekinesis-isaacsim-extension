@@ -14,7 +14,7 @@ from ... import extension
 from ..OgnReadIODatabase import OgnReadIODatabase  # pylint: disable=import-error
 
 
-class OgnReadIO:
+class OgnReadIO:  # pylint: disable=too-few-public-methods  # OmniGraph needs only compute.
     """Reads the current value of the selected IO of a robot's control box."""
 
     @staticmethod

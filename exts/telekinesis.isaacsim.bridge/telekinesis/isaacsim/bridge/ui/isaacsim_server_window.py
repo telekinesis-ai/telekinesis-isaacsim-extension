@@ -68,7 +68,9 @@ class IsaacSimServerWindow:
                 )
                 with ui.VStack(width=STATUS_LIGHT_SIZE):
                     ui.Spacer()
-                    self._status_light = ui.Circle(width=STATUS_LIGHT_SIZE, height=STATUS_LIGHT_SIZE)
+                    self._status_light = ui.Circle(
+                        width=STATUS_LIGHT_SIZE, height=STATUS_LIGHT_SIZE
+                    )
                     ui.Spacer()
                 ui.Spacer(width=8)
                 self._status_label = ui.Label("", word_wrap=True)

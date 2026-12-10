@@ -711,7 +711,7 @@
           "articulations"
         ],
         "summary": "Get Robot IO Values",
-        "description": "The current values of the given IOs (``?ios=digital_out_0&ios=...``), or of every IO,\nas ``{\"io\", \"value\"}``.",
+        "description": "The current values of the given IOs (``?ios=DO0&ios=...``), or of every IO,\nas ``{\"io\", \"value\"}``.",
         "operationId": "read_robot_ios_articulations__articulation_id__ios_values_get",
         "parameters": [
           {
@@ -11238,13 +11238,6 @@
           "type": {
             "type": "string",
             "title": "Error Type"
-          },
-          "input": {
-            "title": "Input"
-          },
-          "ctx": {
-            "type": "object",
-            "title": "Context"
           }
         },
         "type": "object",

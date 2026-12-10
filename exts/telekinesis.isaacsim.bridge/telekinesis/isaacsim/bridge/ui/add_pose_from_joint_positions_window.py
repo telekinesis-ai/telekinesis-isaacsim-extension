@@ -56,7 +56,8 @@ class AddPoseFromJointPositionsWindow:
     Telekinesis Isaac Sim Server is not connected: it cannot be reached, or was disconnected in
     the Telekinesis Isaac Sim Server window. Drawing the robot and adding the pose both need it.
     The server is checked whenever the window opens, and the lock follows the connection
-    afterwards, so connecting in the Telekinesis Isaac Sim Server window unlocks the window. Failures are notified as warnings that stay until dismissed.
+    afterwards, so connecting in the Telekinesis Isaac Sim Server window unlocks the window.
+    Failures are notified as warnings that stay until dismissed.
 
     Example:
         window = AddPoseFromJointPositionsWindow(

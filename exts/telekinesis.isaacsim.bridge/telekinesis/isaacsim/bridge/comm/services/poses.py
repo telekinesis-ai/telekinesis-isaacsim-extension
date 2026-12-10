@@ -1913,9 +1913,9 @@ def _place_pose(pose_prim: Usd.Prim, pose_world: Gf.Matrix4d):
     ``robot_assembler.define_tcp_marker`` authors them, so the Property window keeps showing them
     the same way."""
     pose = UsdGeom.Xformable(pose_prim)
-    local_transform = pose_world * omni.usd.get_world_transform_matrix(
-        pose_prim.GetParent()
-    ).GetInverse()
+    local_transform = (
+        pose_world * omni.usd.get_world_transform_matrix(pose_prim.GetParent()).GetInverse()
+    )
     pose.ClearXformOpOrder()
     if pose_prim.IsA(UsdGeom.Mesh):
         local_transform = Gf.Transform(local_transform)

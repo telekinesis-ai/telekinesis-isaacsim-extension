@@ -17,7 +17,7 @@ from ...core.robot_io import ROBOT_IOS
 from ..OgnWriteIODatabase import OgnWriteIODatabase  # pylint: disable=import-error
 
 
-class OgnWriteIO:
+class OgnWriteIO:  # pylint: disable=too-few-public-methods  # OmniGraph needs only compute.
     """Writes a value to the selected IO of a robot's control box."""
 
     @staticmethod

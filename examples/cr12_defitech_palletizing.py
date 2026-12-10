@@ -23,7 +23,12 @@ def main():
     # ===================== Initialize and Visualize TF Tree =====================
     # world -> robot_base (on its 0.516 m pedestal) -> pick_<slot> / place_<slot>
     tree = tftree.TransformTree(root_name="world")
-    tree.add(source_name="world", target_name="robot_base", transform=[0, 0, 0.516, 0, 0, 0], rot_type="deg")
+    tree.add(
+        source_name="world",
+        target_name="robot_base",
+        transform=[0, 0, 0.516, 0, 0, 0],
+        rot_type="deg",
+    )
 
     # First pick and place poses of the suction TCP, taught in Isaac Sim. Replace with yours.
     start_pick = [0.257, -0.521, 0.406, 180, 0, 180]  # source pallet: top layer, near row
@@ -73,14 +78,20 @@ def main():
 
     try:
         # =========================== Connect Robot ==================================
-        robot.connect(simulation_prim_path="/World/ur_pedestal/CR12_assembly/CR12")  # replace with yours
+        robot.connect(
+            simulation_prim_path="/World/ur_pedestal/CR12_assembly/CR12"
+        )  # replace with yours
         robot.visualize_rerun(
             recording_stream=recording,
-            transform_in_world=tree.lookup_transform(source_name="world", target_name="robot_base", rot_type="deg"),
+            transform_in_world=tree.lookup_transform(
+                source_name="world", target_name="robot_base", rot_type="deg"
+            ),
         )
 
         # =========================== Connect Gripper ================================
-        gripper.connect(simulation_prim_path="/World/ur_pedestal/CR12_assembly/defitech_surface_gripper")  # replace with yours
+        gripper.connect(
+            simulation_prim_path="/World/ur_pedestal/CR12_assembly/defitech_surface_gripper"
+        )  # replace with yours
         robot.attach_tool(tool=gripper, transform=[0, 0, 0, 180, 0, 0])
 
         # =========================== Add TCP ========================================
@@ -98,8 +109,12 @@ def main():
         robot.set_joint_positions(joint_positions=intermediate)
 
         for slot in slots:
-            pick = tree.lookup_transform(source_name="robot_base", target_name=f"pick_{slot}", rot_type="deg")
-            place = tree.lookup_transform(source_name="robot_base", target_name=f"place_{slot}", rot_type="deg")
+            pick = tree.lookup_transform(
+                source_name="robot_base", target_name=f"pick_{slot}", rot_type="deg"
+            )
+            place = tree.lookup_transform(
+                source_name="robot_base", target_name=f"place_{slot}", rot_type="deg"
+            )
 
             robot.pick(pick_pose=pick, approach_offset_z=travel_z - pick[2])
             # A straight line between the pallets would pass the robot base, so turn in joint space.

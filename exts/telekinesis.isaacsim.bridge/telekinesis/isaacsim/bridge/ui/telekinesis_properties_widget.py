@@ -219,7 +219,6 @@ class TelekinesisPropertiesWidget(property_usd.UsdPropertiesWidget):
                 asyncio.ensure_future(self._switch_active_tcp(pose_prim_path, picked_tcp_name))
 
         dropdown.model.add_item_changed_fn(on_tcp_picked)
-        return None
 
     async def _switch_active_tcp(self, pose_prim_path: str, tcp_name: str):
         """Make ``tcp_name`` the active TCP of the pose at ``pose_prim_path`` for the same

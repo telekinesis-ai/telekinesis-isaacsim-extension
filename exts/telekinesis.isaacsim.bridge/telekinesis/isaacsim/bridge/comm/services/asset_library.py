@@ -178,7 +178,7 @@ class AssetLibraryService:
         return {**entry, "local_path": str(main_file)}
 
     async def _list_bucket_category(self, category: str) -> list[dict]:
-        """List ``<ASSET_LIBRARY_URL>/<category>/<manufacturer>/<model>.zip`` as asset store entries.
+        """List ``<ASSET_LIBRARY_URL>/<category>/<manufacturer>/<model>.zip`` as entries.
 
         Raises:
             HTTPException: 502 if a listing fails or times out. A missing category

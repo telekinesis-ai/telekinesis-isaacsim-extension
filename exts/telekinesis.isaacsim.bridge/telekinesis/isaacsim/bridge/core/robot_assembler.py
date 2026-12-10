@@ -238,7 +238,8 @@ async def assemble_tool(
 
 @contextlib.contextmanager
 def _default_prim_cleared_unless_ancestor_of(stage, prim_path):
-    """Clear the stage's default prim while ``RobotAssembler`` assembles, if it is not above ``prim_path``.
+    """Clear the stage's default prim while ``RobotAssembler`` assembles, unless it is above
+    ``prim_path``.
 
     ``RobotAssembler`` names its mount joint with ``generate_next_free_path``, which puts
     the default prim's path in front of any path outside it. A stage whose default prim
@@ -693,9 +694,7 @@ def _place_at_mount(stage, arm_mount_path, gripper_prim, gripper_mount_path, off
 
     # Mount body expressed in the gripper root's frame, so it can be divided out.
     mount_in_gripper = gripper_mount_world * gripper_world.GetInverse()
-    target_world = (
-        mount_in_gripper.GetInverse() * offset_matrix(offset) * arm_mount_world
-    )
+    target_world = mount_in_gripper.GetInverse() * offset_matrix(offset) * arm_mount_world
 
     omni.kit.commands.execute(
         "TransformPrimCommand",
