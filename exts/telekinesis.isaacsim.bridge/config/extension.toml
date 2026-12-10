@@ -29,6 +29,7 @@ writeTarget.kit = true
 "omni.kit.notification_manager" = {}
 "omni.kit.property.usd" = {}
 "omni.kit.viewport.utility" = {}
+"omni.kit.window.filepicker" = {}
 "omni.kit.window.property" = {}
 "omni.ui.scene" = {}
 "omni.kit.uiapp" = {}

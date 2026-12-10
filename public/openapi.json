@@ -517,7 +517,7 @@
           "articulations"
         ],
         "summary": "Assemble Robot",
-        "description": "Assemble a gripper onto this arm, either articulated (merged into the arm's\narticulation) or suction (bolted on, staying its own device). A no-op if this arm\nand gripper are already assembled. An articulated gripper's colliders without a\nphysics material of their own get friction 1.0 with ``max`` combine.",
+        "description": "Assemble a gripper onto this arm, either articulated (merged into the arm's\narticulation) or suction (bolted on, staying its own device). A no-op if this arm\nand gripper are already assembled; 409 if this arm already has another gripper,\nwhich must be deleted from the stage first. An articulated gripper's colliders without a\nphysics material of their own get friction 1.0 with ``max`` combine.",
         "operationId": "assemble_robot_articulations__articulation_id__assemble_robot_post",
         "parameters": [
           {
@@ -9314,7 +9314,7 @@
           "prim_path"
         ],
         "title": "AddToSceneRequest",
-        "description": "Body of POST /stage/scene/reference.\n\n``uri`` is a USD, OBJ, GLB or glTF asset on the machine running Isaac Sim, not a URL:\na client fetches the asset's bundle itself and hands over the extracted asset.\n``asset_info`` instead names a catalogue asset, which the bridge downloads into\nits cache once and loads. Exactly one of the two is given (400 otherwise); an\n``asset_info`` naming no catalogue asset fails with 404, a failed download with\n502. An OBJ, GLB or glTF mesh is converted to USD first. The asset is referenced\nonto ``prim_path``, so it arrives as one prim with everything it owns below it,\nbeside whatever is already in the stage."
+        "description": "Body of POST /stage/scene/reference.\n\n``uri`` is a USD, OBJ, GLB or glTF asset on the machine running Isaac Sim, not a URL:\na client fetches the asset's bundle itself and hands over the extracted asset.\n``asset_info`` instead names an asset store asset, which the bridge downloads into\nits cache once and loads. Exactly one of the two is given (400 otherwise); an\n``asset_info`` naming no asset store asset fails with 404, a failed download with\n502. An OBJ, GLB or glTF mesh is converted to USD first. The asset is referenced\nonto ``prim_path``, so it arrives as one prim with everything it owns below it,\nbeside whatever is already in the stage."
       },
       "ApplyRelativePoseRequest": {
         "properties": {
@@ -9826,7 +9826,7 @@
           "prim_path"
         ],
         "title": "CreateArticulationRequest",
-        "description": "Body of PUT /articulations -- register (and bind) one articulation.\n\n``urdf_path``, ``usd_path`` and ``asset_info`` are the three sources the\narticulation can be loaded from when no prim is at ``prim_path`` yet: a URDF,\nwhich is imported, a prepared USD asset, which is referenced, or a catalogue\nasset, which is downloaded into the bridge's cache once and then imported (a\nURDF) or referenced (a USD). At most one may be given; a prim that is already in\nthe stage is used as it is, all three are ignored and nothing is downloaded.\nFails with 404 when ``asset_info`` names no catalogue asset and 502 when its\ndownload fails.\n\n``mount_link`` is the link tools and prims are attached to when assemble_robot or\nmount_prim name none. It is stored on the articulation's prim, replacing any stored\nbefore; without it, a catalogue asset this request loads stores the catalogue's\nmount link, when it has one, and any other prim is left as it is. assemble_robot\nand mount_prim fail with 422 on an articulation that stores no mount link, unless\nthey are given an ``arm_mount_link``.\n\nLoading fails with 422 when ``prim_path`` lies inside an articulation. A robot\nloaded inside a rigid body is fixed to the nearest such body with a joint, so it\nmoves with that body, and stops being fixed to the world. Moving the robot in the\neditor moves it relative to that body."
+        "description": "Body of PUT /articulations -- register (and bind) one articulation.\n\n``urdf_path``, ``usd_path`` and ``asset_info`` are the three sources the\narticulation can be loaded from when no prim is at ``prim_path`` yet: a URDF,\nwhich is imported, a prepared USD asset, which is referenced, or an asset store\nasset, which is downloaded into the bridge's cache once and then imported (a\nURDF) or referenced (a USD). At most one may be given; a prim that is already in\nthe stage is used as it is, all three are ignored and nothing is downloaded.\nFails with 404 when ``asset_info`` names no asset store asset and 502 when its\ndownload fails.\n\n``mount_link`` is the link tools and prims are attached to when assemble_robot or\nmount_prim name none. It is stored on the articulation's prim, replacing any stored\nbefore; without it, an asset store asset this request loads stores the asset store's\nmount link, when it has one, and any other prim is left as it is. assemble_robot\nand mount_prim fail with 422 on an articulation that stores no mount link, unless\nthey are given an ``arm_mount_link``.\n\nLoading fails with 422 when ``prim_path`` lies inside an articulation. A robot\nloaded inside a rigid body is fixed to the nearest such body with a joint, so it\nmoves with that body, and stops being fixed to the world. Moving the robot in the\neditor moves it relative to that body."
       },
       "CreateCameraRequest": {
         "properties": {
@@ -10024,7 +10024,7 @@
           "prim_path"
         ],
         "title": "CreateSurfaceGripperRequest",
-        "description": "Body of PUT /surface_grippers -- register (and bind) one suction gripper.\n\n``prim_path`` is the gripper prim itself or any ancestor of it -- usually the\ngripper asset's root, which is also the prim assemble_robot attaches to an arm.\nThe ``IsaacSurfaceGripper`` prim is found by searching that subtree.\n\nA suction gripper has no URDF representation, so there is no ``urdf_path``\ncounterpart to the articulation route. When no prim is at ``prim_path`` yet, the\ngripper is loaded from ``usd_path``, a prepared USD asset that is referenced onto\n``prim_path``, or from ``asset_info``, a catalogue asset the bridge downloads into\nits cache once and references the same way. At most one may be given; a prim\nthat is already in the stage is used as it is, both are ignored and nothing is\ndownloaded. Fails with 404 when ``asset_info`` names no catalogue asset and 502\nwhen its download fails."
+        "description": "Body of PUT /surface_grippers -- register (and bind) one suction gripper.\n\n``prim_path`` is the gripper prim itself or any ancestor of it -- usually the\ngripper asset's root, which is also the prim assemble_robot attaches to an arm.\nThe ``IsaacSurfaceGripper`` prim is found by searching that subtree.\n\nA suction gripper has no URDF representation, so there is no ``urdf_path``\ncounterpart to the articulation route. When no prim is at ``prim_path`` yet, the\ngripper is loaded from ``usd_path``, a prepared USD asset that is referenced onto\n``prim_path``, or from ``asset_info``, an asset store asset the bridge downloads into\nits cache once and references the same way. At most one may be given; a prim\nthat is already in the stage is used as it is, both are ignored and nothing is\ndownloaded. Fails with 404 when ``asset_info`` names no asset store asset and 502\nwhen its download fails."
       },
       "DefaultJointStateRequest": {
         "properties": {
@@ -10177,7 +10177,7 @@
           "model"
         ],
         "title": "FetchAssetRequest",
-        "description": "Body of POST /asset_library/fetch -- make one catalogue asset available locally.\n\n``category`` is a catalogue category such as ``robots/manipulators``;\n``manufacturer`` and ``model`` name the entry either by its manufacturer folder and\nbundle ZIP name (``epson``, ``cx4a601s``) or exactly as ``GET /asset_library``\nlists it. Also the\n``asset_info`` of the routes that load an asset from the catalogue."
+        "description": "Body of POST /asset_library/fetch -- make one asset store asset available locally.\n\n``category`` is an asset store category such as ``robots/manipulators``;\n``manufacturer`` and ``model`` name the entry either by its manufacturer folder and\nbundle ZIP name (``epson``, ``cx4a601s``) or exactly as ``GET /asset_library``\nlists it. Also the\n``asset_info`` of the routes that load an asset from the asset store."
       },
       "GripperActionRequest": {
         "properties": {

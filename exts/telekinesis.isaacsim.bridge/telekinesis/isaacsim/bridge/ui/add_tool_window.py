@@ -5,6 +5,7 @@ import asyncio
 
 import omni.usd
 from fastapi import HTTPException
+from isaacsim.gui.components import element_wrappers
 from omni import ui
 from pxr import Gf, Sdf
 
@@ -14,15 +15,22 @@ from ..comm.services.asset_library import AssetLibraryService
 from ..comm.services.poses import PoseService
 from ..comm.services.surface_grippers import SurfaceGripperService
 from ..core import robot_assembler
-from .add_asset_window import BUTTON_WIDTH, AddAssetWindow
+from .add_asset_window import BUTTON_WIDTH, FILE_PATH_KEY, AddAssetWindow
 
 PARALLEL_GRIPPER_CATEGORY = "tools/parallel_grippers"
 SUCTION_GRIPPER_CATEGORY = "tools/suction_grippers"
 WELDING_GUN_CATEGORY = "tools/welding_guns"
 
+# Tool Type entries of a file of one's own, each with the category it is added as.
+FILE_TOOL_TYPES = {
+    "Parallel Gripper": PARALLEL_GRIPPER_CATEGORY,
+    "Suction Gripper": SUCTION_GRIPPER_CATEGORY,
+}
+
 
 class AddToolWindow(AddAssetWindow):
-    """A window that loads a gripper from the Telekinesis asset library, attaching it to a robot.
+    """A window that loads a gripper from the Telekinesis asset library or a file of the
+    user's own, attaching it to a robot.
 
     A parallel gripper is registered as an articulation (``PUT /articulations``), a
     suction gripper as a surface gripper (``PUT /surface_grippers``). When the
@@ -33,11 +41,22 @@ class AddToolWindow(AddAssetWindow):
     merged into the robot's articulation, a suction gripper is bolted on and keeps its
     own id. Once assembled, the robot's hidden ``tool_base`` TCP is placed at the
     gripper's base, the frame Add Pose ▸ From Tool teaches for a gripper without its own
-    ``tcp…`` frame; a robot has one tool, so attaching another moves it. A robot that
-    stores no mount link refuses the add before anything is loaded. Otherwise the
-    gripper is only loaded under the attaching prim. An assembly cannot be undone.
-    The window's ghost shows the gripper on the mount link at the entered offset,
-    following every edit of it, or at the attaching prim off a robot.
+    ``tcp…`` frame. A robot takes one gripper: one that already has a gripper, or stores
+    no mount link, refuses the add before anything is loaded. Otherwise the gripper is
+    only loaded under the attaching prim. An assembly cannot be undone. The window's
+    ghost shows the gripper on the mount link at the entered offset, following every
+    edit of it, or at the attaching prim off a robot.
+
+    Source File loads a gripper of the user's own from a file instead of the
+    asset store, and its Tool Type row says which kind it is. A parallel gripper, from
+    a URDF or USD, is registered as an articulation from that file, so the URDF is
+    imported or the USD referenced. A suction gripper, from a USD only, is registered
+    as a surface gripper from that file: Isaac Sim models a suction gripper as a
+    Surface Gripper, which only USD describes, so the USD must hold an
+    ``IsaacSurfaceGripper`` prim and its attachment points. Either is previewed,
+    placed, assembled and given the ``tool_base`` TCP exactly as an asset store gripper
+    of its kind is, mounted at its base link. A welding gun of one's own is not
+    offered.
 
     Auto-calculate Placement enters the offset that stands the gripper in front of
     the robot's flange: the gripper's Z axis along the flange's Z axis, its X axis
@@ -56,6 +75,10 @@ class AddToolWindow(AddAssetWindow):
         window.show("/World/ur10e/wrist_3_link")
     """
 
+    # A gripper of one's own, from its URDF or its USD; a suction gripper from its USD only.
+    FILE_EXTENSIONS = (".urdf", ".usd", ".usda", ".usdc")
+    FILE_CATEGORY = PARALLEL_GRIPPER_CATEGORY
+
     def __init__(
         self,
         asset_library_service: AssetLibraryService,
@@ -65,11 +88,29 @@ class AddToolWindow(AddAssetWindow):
     ):
         self._surface_gripper_service = surface_gripper_service
         self._pose_service = pose_service
+        # Built by build_extra_file_rows, from the base class constructor.
+        self._tool_type_dropdown = None
         super().__init__("Add Tool", asset_library_service, articulation_service)
 
     def asset_categories(self) -> list[str]:
-        """Offer the parallel grippers, suction grippers and welding guns of the catalogue."""
+        """Offer the parallel grippers, suction grippers and welding guns of the asset store."""
         return [PARALLEL_GRIPPER_CATEGORY, SUCTION_GRIPPER_CATEGORY, WELDING_GUN_CATEGORY]
+
+    def build_extra_file_rows(self):
+        """Add the Tool Type row, which says what kind of gripper the file is."""
+        self._tool_type_dropdown = element_wrappers.DropDown(
+            "Tool Type",
+            tooltip="What kind of gripper the file is. A suction gripper loads from a USD only.",
+            on_selection_fn=lambda _: self.update_ghost(),
+            add_flourish=False,
+        )
+        self._tool_type_dropdown.set_items(list(FILE_TOOL_TYPES), select_index=0)
+
+    def file_category(self) -> str:
+        """Return the category of the selected Tool Type, a parallel gripper until it is built."""
+        if self._tool_type_dropdown is None:
+            return PARALLEL_GRIPPER_CATEGORY
+        return FILE_TOOL_TYPES[self._tool_type_dropdown.get_selection()]
 
     def build_extra_buttons(self):
         """Add Auto-calculate Placement, left of Add."""
@@ -112,25 +153,55 @@ class AddToolWindow(AddAssetWindow):
 
     async def add_selected_asset(self, asset: dict, attaching_prim_path: str) -> str:
         """Load the gripper and, when ``attaching_prim_path`` is part of a robot, assemble it on."""
+        file_path = asset.get(FILE_PATH_KEY)
+        if (
+            asset["category"] == SUCTION_GRIPPER_CATEGORY
+            and file_path is not None
+            and not file_path.lower().endswith((".usd", ".usda", ".usdc"))
+        ):
+            # Checked before anything is loaded. Isaac Sim models a suction gripper as a
+            # Surface Gripper, which a URDF cannot describe.
+            raise HTTPException(
+                status_code=422,
+                detail=(
+                    "A suction gripper loads from a USD only: Isaac Sim models it as a "
+                    "Surface Gripper, which a URDF cannot describe."
+                ),
+            )
         robot_id = await self._articulation_service.find_robot_for_prim(attaching_prim_path)
         robot_prim_path = None
         if robot_id is not None:
-            # Checked before anything is loaded, so a robot that stores no mount link
-            # fails the add without leaving a gripper behind.
+            # Checked before anything is loaded, so a robot that stores no mount link,
+            # or already has a gripper, fails the add without leaving a gripper behind.
             self._articulation_service.resolve_arm_mount_link(robot_id)
+            assembled_gripper_id = self._articulation_service.assembled_gripper_id(robot_id)
+            if assembled_gripper_id is not None:
+                raise HTTPException(
+                    status_code=409,
+                    detail=self._articulation_service.second_gripper_message(
+                        robot_id, assembled_gripper_id
+                    ),
+                )
             robot_prim_path = self._articulation_service.get_device(robot_id).prim_path
         tool_path = self._free_destination_path(
             attaching_prim_path, asset["model"], robot_prim_path
         )
 
         if asset["category"] == SUCTION_GRIPPER_CATEGORY:
-            tool = await self._surface_gripper_service.create_surface_gripper(
-                tool_path, asset_info=asset
-            )
+            # An asset store entry by its asset_info, a file of one's own by its path.
+            if file_path is None:
+                tool = await self._surface_gripper_service.create_surface_gripper(
+                    tool_path, asset_info=asset
+                )
+            else:
+                tool = await self._surface_gripper_service.create_surface_gripper(
+                    tool_path, usd_path=file_path
+                )
             tool_id = tool["surface_gripper_id"]
         else:
+            # An asset store entry by its asset_info, a file of one's own by its path.
             tool = await self._articulation_service.create_articulation(
-                tool_path, None, asset_info=asset
+                tool_path, **self.load_sources(asset)
             )
             tool_id = tool["articulation_id"]
 

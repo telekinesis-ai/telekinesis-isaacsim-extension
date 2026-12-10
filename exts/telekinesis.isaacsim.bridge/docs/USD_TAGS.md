@@ -37,7 +37,7 @@ Not under a device namespace.
 
 | Property | Type | On which prim | Written when | Purpose |
 |---|---|---|---|---|
-| `telekinesis:mountLink` | `string` attribute | Articulation prim | `PUT` articulation with `mount_link`, or a catalogue asset's `simulation_mount_link` | Default link that `assemble_robot` and `mount_prim` attach to |
+| `telekinesis:mountLink` | `string` attribute | Articulation prim | `PUT` articulation with `mount_link`, or an asset store asset's `simulation_mount_link` | Default link that `assemble_robot` and `mount_prim` attach to |
 | `telekinesis:assemblyRobot` | relationship to the robot prim | The assembly Xform | Add Robot window (`ui/add_robot_window.py`) | Makes the Xform and everything under it count as part of that robot. Add Camera and Add Tool use it to find the robot. |
 
 ## Telekinesis connection tags
@@ -52,8 +52,8 @@ not remove them. `examples/scenes/pick_and_place_scene.py` writes `telekinesis:r
 |---|---|---|---|
 | `telekinesis:robot:id` | `string` attribute | The robot is loaded on the server: Connect in the Telekinesis Isaac Sim Server window, or the first pose that needs it | Id (UUID) of the robot loaded for this robot on the Telekinesis Isaac Sim Server. Valid until the server stops; afterwards the server answers 404 until Connect loads the robot again |
 | `telekinesis:robot:base_frame` | `string` attribute | The robot is loaded on the server, as for `telekinesis:robot:id` | Name of the link the Synapse class measures poses from, e.g. `base_link`. Lets `GET /teaching/poses` read poses without the server |
-| `telekinesis:robot:default_tcp` | `string` attribute | A catalogue robot whose index entry names a `default_tcp` is loaded (Add Robot, `PUT` articulation with `asset_info`); rewritten when the robot is loaded on the server, as for `telekinesis:robot:id` | Name of the robot's default TCP frame, e.g. `tool0`. Add TCP places TCPs under the prim of that name |
-| `telekinesis:robot:class_name` | `string` attribute | A catalogue robot is loaded (Add Robot, `PUT` articulation with `asset_info`), in lowercase; rewritten with the server's exact casing when the robot is loaded on the server | Synapse class the server loads the robot as, e.g. `universalrobotsur10e`, then `UniversalRobotsUR10E` |
+| `telekinesis:robot:default_tcp` | `string` attribute | An asset store robot whose index entry names a `default_tcp` is loaded (Add Robot, `PUT` articulation with `asset_info`); rewritten when the robot is loaded on the server, as for `telekinesis:robot:id` | Name of the robot's default TCP frame, e.g. `tool0`. Add TCP places TCPs under the prim of that name |
+| `telekinesis:robot:class_name` | `string` attribute | An asset store robot is loaded (Add Robot, `PUT` articulation with `asset_info`), in lowercase; rewritten with the server's exact casing when the robot is loaded on the server | Synapse class the server loads the robot as, e.g. `universalrobotsur10e`, then `UniversalRobotsUR10E` |
 
 ## Pose tags
 

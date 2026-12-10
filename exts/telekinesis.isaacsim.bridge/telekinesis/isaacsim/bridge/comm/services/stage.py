@@ -21,7 +21,7 @@ from .asset_library import AssetLibraryService
 class StageService:
     """Read and edit the open USD stage (scene, units, physics scene settings).
 
-    Catalogue assets added to the scene are downloaded through
+    Asset Store assets added to the scene are downloaded through
     ``asset_library_service``.
     """
 
@@ -95,8 +95,8 @@ class StageService:
         An OBJ, GLB or glTF mesh is converted to USD first and arrives without physics.
 
         ``uri`` names an asset on the machine running Isaac Sim, not a URL.
-        ``asset_info`` (``{"category", "manufacturer", "model"}``) instead names a
-        catalogue asset, which is downloaded into the cache once and loaded from
+        ``asset_info`` (``{"category", "manufacturer", "model"}``) instead names an
+        asset store asset, which is downloaded into the cache once and loaded from
         there. Exactly one of the two is given. Returns the prim path the asset
         arrived at, and leaves the timeline stopped.
 

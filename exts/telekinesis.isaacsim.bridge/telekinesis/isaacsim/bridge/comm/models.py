@@ -16,13 +16,13 @@ from pydantic import BaseModel, Field, PositiveFloat
 
 
 class FetchAssetRequest(BaseModel):
-    """Body of POST /asset_library/fetch -- make one catalogue asset available locally.
+    """Body of POST /asset_library/fetch -- make one asset store asset available locally.
 
-    ``category`` is a catalogue category such as ``robots/manipulators``;
+    ``category`` is an asset store category such as ``robots/manipulators``;
     ``manufacturer`` and ``model`` name the entry either by its manufacturer folder and
     bundle ZIP name (``epson``, ``cx4a601s``) or exactly as ``GET /asset_library``
     lists it. Also the
-    ``asset_info`` of the routes that load an asset from the catalogue.
+    ``asset_info`` of the routes that load an asset from the asset store.
     """
 
     category: str = Field(min_length=1)
@@ -35,16 +35,16 @@ class CreateArticulationRequest(BaseModel):
 
     ``urdf_path``, ``usd_path`` and ``asset_info`` are the three sources the
     articulation can be loaded from when no prim is at ``prim_path`` yet: a URDF,
-    which is imported, a prepared USD asset, which is referenced, or a catalogue
+    which is imported, a prepared USD asset, which is referenced, or an asset store
     asset, which is downloaded into the bridge's cache once and then imported (a
     URDF) or referenced (a USD). At most one may be given; a prim that is already in
     the stage is used as it is, all three are ignored and nothing is downloaded.
-    Fails with 404 when ``asset_info`` names no catalogue asset and 502 when its
+    Fails with 404 when ``asset_info`` names no asset store asset and 502 when its
     download fails.
 
     ``mount_link`` is the link tools and prims are attached to when assemble_robot or
     mount_prim name none. It is stored on the articulation's prim, replacing any stored
-    before; without it, a catalogue asset this request loads stores the catalogue's
+    before; without it, an asset store asset this request loads stores the asset store's
     mount link, when it has one, and any other prim is left as it is. assemble_robot
     and mount_prim fail with 422 on an articulation that stores no mount link, unless
     they are given an ``arm_mount_link``.
@@ -358,9 +358,9 @@ class AddToSceneRequest(BaseModel):
 
     ``uri`` is a USD, OBJ, GLB or glTF asset on the machine running Isaac Sim, not a URL:
     a client fetches the asset's bundle itself and hands over the extracted asset.
-    ``asset_info`` instead names a catalogue asset, which the bridge downloads into
+    ``asset_info`` instead names an asset store asset, which the bridge downloads into
     its cache once and loads. Exactly one of the two is given (400 otherwise); an
-    ``asset_info`` naming no catalogue asset fails with 404, a failed download with
+    ``asset_info`` naming no asset store asset fails with 404, a failed download with
     502. An OBJ, GLB or glTF mesh is converted to USD first. The asset is referenced
     onto ``prim_path``, so it arrives as one prim with everything it owns below it,
     beside whatever is already in the stage.
@@ -600,10 +600,10 @@ class CreateSurfaceGripperRequest(BaseModel):
     A suction gripper has no URDF representation, so there is no ``urdf_path``
     counterpart to the articulation route. When no prim is at ``prim_path`` yet, the
     gripper is loaded from ``usd_path``, a prepared USD asset that is referenced onto
-    ``prim_path``, or from ``asset_info``, a catalogue asset the bridge downloads into
+    ``prim_path``, or from ``asset_info``, an asset store asset the bridge downloads into
     its cache once and references the same way. At most one may be given; a prim
     that is already in the stage is used as it is, both are ignored and nothing is
-    downloaded. Fails with 404 when ``asset_info`` names no catalogue asset and 502
+    downloaded. Fails with 404 when ``asset_info`` names no asset store asset and 502
     when its download fails.
     """
 

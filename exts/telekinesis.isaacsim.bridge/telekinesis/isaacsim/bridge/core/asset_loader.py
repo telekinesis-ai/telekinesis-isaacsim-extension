@@ -179,7 +179,7 @@ async def import_mesh_at(stage, mesh_path, dest_prim_path):
 async def build_preview_asset(main_file):
     """Return the path of a USD file that shows the asset whose main file is ``main_file``.
 
-    ``main_file`` is a catalogue bundle's main file: a USD file is returned as it is, a
+    ``main_file`` is an asset store bundle's main file: a USD file is returned as it is, a
     URDF is imported and an OBJ, GLB or glTF mesh converted to a USD asset under
     :data:`PREVIEW_ROOT`, as :func:`import_urdf_at` and :func:`import_mesh_at` would,
     except that no drive is authored -- a preview is never simulated. Previews live
