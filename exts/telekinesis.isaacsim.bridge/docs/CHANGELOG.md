@@ -521,7 +521,7 @@
   returns its entry with the local path of the bundle's main file (its URDF, or its USD, OBJ,
   GLB or glTF file).
 - Add Robot uses an asset store entry's `simulation_mount_link` as the robot's mount link.
-- Right-click Create → Telekinesis Isaac Sim Bridge → Add Tool loads a parallel or suction gripper.
+- Right-click Create → Telekinesis Isaac Sim Bridge → Add Tool loads a gripper.
   On a robot, it is loaded beside the robot (in its `<model>_assembly` Xform), outside any rigid
   body the robot stands in, and assembled onto the robot's mount link at the entered offset, as `assemble_robot` does;
   elsewhere it is only loaded. A robot that stores no mount link refuses the add before
