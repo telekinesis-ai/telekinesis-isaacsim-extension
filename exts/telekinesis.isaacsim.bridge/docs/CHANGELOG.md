@@ -1,4 +1,6 @@
 # Changelog
+## [0.12.5] - Unreleased
+
 ## [0.12.4] - 2026-12-10
 ### Added
 - The **Read IO** and **Write IO** Action Graph nodes (`telekinesis.isaacsim.bridge.ReadIO` and
