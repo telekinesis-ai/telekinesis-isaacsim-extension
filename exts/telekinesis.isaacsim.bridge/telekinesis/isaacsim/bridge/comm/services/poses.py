@@ -24,18 +24,25 @@ from .articulations import (
 )
 
 # Properties of a pose prim. The relationship targets the robot prim whose TCP the pose
-# places, and ``tcp`` names that TCP; poses taught before every pose stored it lack it, which
-# means the robot's default TCP. The joint
+# places, and ``active_tcp`` names that TCP; poses taught before every pose stored it lack it,
+# which means the robot's default TCP. ``active_tcp_pose_in_base_frame`` is where that TCP goes, in
+# the robot's base frame. The joint
 # attributes hold the robot's inverse-kinematics solution for the pose, in radians;
 # ``reachable`` says whether there is one. ``joint_positions_chosen`` marks a pose whose joints
 # the user chose, which Move to drives to as they are.
 POSE_ROBOT_RELATIONSHIP = "telekinesis:pose:robot"
-POSE_TCP_ATTRIBUTE = "telekinesis:pose:tcp"
+POSE_ACTIVE_TCP_ATTRIBUTE = "telekinesis:pose:active_tcp"
 POSE_JOINT_NAMES_ATTRIBUTE = "telekinesis:pose:joint_names"
 POSE_JOINT_POSITIONS_ATTRIBUTE = "telekinesis:pose:joint_positions"
 POSE_JOINT_POSITIONS_CHOSEN_ATTRIBUTE = "telekinesis:pose:joint_positions_chosen"
 POSE_REACHABLE_ATTRIBUTE = "telekinesis:pose:reachable"
-POSE_IN_BASE_FRAME_ATTRIBUTE = "telekinesis:pose:pose_in_base_frame"
+POSE_ACTIVE_TCP_POSE_IN_BASE_FRAME_ATTRIBUTE = "telekinesis:pose:active_tcp_pose_in_base_frame"
+# Names the two attributes above had before 0.12.4, each with its current name. Poses of a
+# followed stage that still store an old name are given the current one.
+RENAMED_POSE_ATTRIBUTES = {
+    "telekinesis:pose:tcp": POSE_ACTIVE_TCP_ATTRIBUTE,
+    "telekinesis:pose:pose_in_base_frame": POSE_ACTIVE_TCP_POSE_IN_BASE_FRAME_ATTRIBUTE,
+}
 # Relationship on a TCP prim targeting its robot prim; it also marks the prim as a TCP. The
 # TCP's name is the prim's name, and its pose in the robot's default TCP frame is its offset,
 # as Synapse's add_tcp takes it.
@@ -172,6 +179,7 @@ class PoseService:
 
         Called when the extension starts, with the open stage, and whenever a stage is opened or
         closed. Solves still running for the previously followed stage are cancelled. Each pose
+        that stores an attribute under its name from before 0.12.4 has it renamed, and each pose
         whose stored pose in the base frame is missing or does not match its place, such as a
         pose taught before it was stored, is given the right one.
         """
@@ -190,6 +198,8 @@ class PoseService:
         self._pose_paths = set() if stage is None else _find_poses(stage.GetPseudoRoot())
         self._tcp_robots = {} if stage is None else _find_tcps(stage.GetPseudoRoot())
         if stage is not None:
+            for pose_path in self._pose_paths:
+                _rename_old_pose_attributes(stage.GetPrimAtPath(pose_path))
             self._store_poses_in_base_frame(stage)
             self._objects_changed_listener = Tf.Notice.Register(
                 Usd.Notice.ObjectsChanged, self._on_objects_changed, stage
@@ -219,7 +229,7 @@ class PoseService:
                 carb.log_warn(f"[bridge] could not store pose {pose_path}: {error.detail}")
                 continue
             pose = _pose_in_frame(omni.usd.get_world_transform_matrix(pose_prim), base_world)
-            stored_pose = pose_prim.GetAttribute(POSE_IN_BASE_FRAME_ATTRIBUTE).Get()
+            stored_pose = pose_prim.GetAttribute(POSE_ACTIVE_TCP_POSE_IN_BASE_FRAME_ATTRIBUTE).Get()
             if stored_pose is None or list(stored_pose) != pose:
                 _write_pose_in_base_frame(pose_prim, pose)
 
@@ -723,7 +733,7 @@ class PoseService:
         tcp_paths = {default_tcp_name: default_tcp_prim_path}
         tcp_paths |= self.robot_tcp_paths(robot_prim_path)
         # A pose without a TCP name was taught before poses stored it: the default TCP.
-        old_tcp_name = pose_prim.GetAttribute(POSE_TCP_ATTRIBUTE).Get() or default_tcp_name
+        old_tcp_name = pose_prim.GetAttribute(POSE_ACTIVE_TCP_ATTRIBUTE).Get() or default_tcp_name
         new_tcp_name = tcp_name or default_tcp_name
         tool_prim_path = None
         if ghost or new_tcp_name == TOOL_BASE_TCP_NAME:
@@ -776,7 +786,9 @@ class PoseService:
         pose_prim.CreateRelationship(POSE_ROBOT_RELATIONSHIP).SetTargets(robot_targets)
         for name, type_name, value in pose_attributes:
             pose_prim.CreateAttribute(name, type_name).Set(value)
-        pose_prim.CreateAttribute(POSE_TCP_ATTRIBUTE, Sdf.ValueTypeNames.String).Set(new_tcp_name)
+        pose_prim.CreateAttribute(POSE_ACTIVE_TCP_ATTRIBUTE, Sdf.ValueTypeNames.String).Set(
+            new_tcp_name
+        )
         _write_pose_in_base_frame(pose_prim, pose)
         if ghost_mesh is not None:
             _set_ghost_look(
@@ -784,6 +796,78 @@ class PoseService:
             )
         if stage is self._stage:
             # The stored joints solve the converted pose already.
+            self._solved_poses[pose_prim.GetPath()] = pose
+
+    async def switch_active_tcp(self, pose_prim_path: str, tcp_name: str):
+        """Make ``tcp_name`` the TCP the pose at ``pose_prim_path`` places, for the same robot
+        joints, without changing how the pose looks or where it is shown.
+
+        Every TCP is fixed to the default TCP, so the joints that bring the pose's active TCP to
+        the pose bring ``tcp_name`` to where it stands from the active TCP. The pose's origin
+        moves there, and a ghost's points are expressed in the moved origin's frame, so the
+        ghost, whether of the tool or of the whole robot, stays where it is; a frame pose's
+        arrows move with the origin, since they mark the TCP. The pose then stores ``tcp_name``
+        and its new pose in the base frame, and keeps its joint solution, reachability and
+        everything else authored on it, so it is not solved again. Switching to the active TCP
+        changes nothing. A failure leaves the pose unchanged.
+
+        Args:
+            pose_prim_path: The pose prim.
+            tcp_name: Name of the robot's default TCP, such as ``tool0``, or of another TCP of
+                the robot, such as ``tool_base``.
+
+        Raises:
+            HTTPException: 422 if the prim is no pose, its robot is not in the stage or stores
+                neither its default TCP and base frame nor a class name, or the pose's active
+                TCP or ``tcp_name`` is no TCP of the robot; 503 if the server is needed to find
+                the default TCP or base frame and cannot be reached.
+        """
+        stage = omni.usd.get_context().get_stage()
+        pose_prim = stage.GetPrimAtPath(pose_prim_path)
+        if not pose_prim or not pose_prim.HasAttribute(POSE_REACHABLE_ATTRIBUTE):
+            raise HTTPException(422, f"'{pose_prim_path}' is no pose.")
+        robot_targets = pose_prim.GetRelationship(POSE_ROBOT_RELATIONSHIP).GetTargets()
+        if not robot_targets or not stage.GetPrimAtPath(robot_targets[0]):
+            raise HTTPException(422, f"The robot of {pose_prim_path} is not in the stage.")
+        robot_prim_path, default_tcp_prim_path = await self.find_default_tcp(
+            robot_targets[0].pathString
+        )
+        default_tcp_name = Sdf.Path(default_tcp_prim_path).name
+        tcp_paths = {default_tcp_name: default_tcp_prim_path}
+        tcp_paths |= self.robot_tcp_paths(robot_prim_path)
+        # A pose without an active TCP was taught before poses stored it: the default TCP.
+        old_tcp_name = pose_prim.GetAttribute(POSE_ACTIVE_TCP_ATTRIBUTE).Get() or default_tcp_name
+        if tcp_name == old_tcp_name:
+            return
+        for name in (old_tcp_name, tcp_name):
+            if name not in tcp_paths:
+                raise HTTPException(422, f"'{robot_prim_path}' has no TCP '{name}'.")
+        old_tcp_world, new_tcp_world = (
+            omni.usd.get_world_transform_matrix(stage.GetPrimAtPath(tcp_paths[name]))
+            for name in (old_tcp_name, tcp_name)
+        )
+        old_pose_world = omni.usd.get_world_transform_matrix(pose_prim)
+        # Gf composes row-vector first: the new TCP in the old TCP's frame, then the pose.
+        new_pose_world = new_tcp_world * old_tcp_world.GetInverse() * old_pose_world
+        pose = _pose_in_frame(new_pose_world, await self._base_frame_world(stage, robot_prim_path))
+
+        if pose_prim.IsA(UsdGeom.Mesh):
+            # A point at p in the old frame is at p * old_pose_world in the world, so at
+            # p * old_pose_world * new_pose_world⁻¹ in the new one. Both frames are rigid, so
+            # switching back and forth returns the points unchanged, up to float rounding.
+            points_attribute = UsdGeom.Mesh(pose_prim).GetPointsAttr()
+            to_new_frame = np.array(old_pose_world * new_pose_world.GetInverse())
+            points = np.array(points_attribute.Get(), dtype=np.float64)
+            points = points @ to_new_frame[:3, :3] + to_new_frame[3, :3]
+            points_attribute.Set(Vt.Vec3fArray.FromNumpy(points.astype(np.float32)))
+        _place_pose(pose_prim, new_pose_world)
+        pose_prim.CreateAttribute(POSE_ACTIVE_TCP_ATTRIBUTE, Sdf.ValueTypeNames.String).Set(
+            tcp_name
+        )
+        _write_pose_in_base_frame(pose_prim, pose)
+        if stage is self._stage:
+            # The stored joints solve the pose at its new origin already, so the move's change
+            # notice does not solve it again.
             self._solved_poses[pose_prim.GetPath()] = pose
 
     async def _create_pose(self, robot_part_prim_path: str, joints: dict | None) -> dict:
@@ -920,7 +1004,7 @@ class PoseService:
         ``joint_positions`` ``None`` for a pose out of reach.
         """
         pose_prim.CreateRelationship(POSE_ROBOT_RELATIONSHIP).SetTargets([robot_prim_path])
-        pose_prim.CreateAttribute(POSE_TCP_ATTRIBUTE, Sdf.ValueTypeNames.String).Set(
+        pose_prim.CreateAttribute(POSE_ACTIVE_TCP_ATTRIBUTE, Sdf.ValueTypeNames.String).Set(
             tcp_name
             or stage.GetPrimAtPath(robot_prim_path).GetAttribute(ROBOT_DEFAULT_TCP_ATTRIBUTE).Get()
         )
@@ -981,7 +1065,7 @@ class PoseService:
                     "name": pose_path.name,
                     "prim_path": pose_path.pathString,
                     "robot_prim_path": pose_robot_path,
-                    "tcp": pose_prim.GetAttribute(POSE_TCP_ATTRIBUTE).Get() or None,
+                    "tcp": pose_prim.GetAttribute(POSE_ACTIVE_TCP_ATTRIBUTE).Get() or None,
                     "pose": _pose_in_frame(
                         omni.usd.get_world_transform_matrix(pose_prim), base_world
                     ),
@@ -1214,7 +1298,7 @@ class PoseService:
         if stage is not self._stage or not pose_prim.IsValid():
             raise HTTPException(422, f"There is no pose at {pose_path}.")
         pose = _pose_in_frame(omni.usd.get_world_transform_matrix(pose_prim), base_world)
-        tcp = pose_prim.GetAttribute(POSE_TCP_ATTRIBUTE).Get() or None
+        tcp = pose_prim.GetAttribute(POSE_ACTIVE_TCP_ATTRIBUTE).Get() or None
         robot_id = await self._connected_robot_id(stage, robot_prim_path)
         start = await self.current_joint_positions(robot_prim_path)
         return robot_id, start, pose, tcp
@@ -1336,7 +1420,7 @@ class PoseService:
             for pose_path in self._pose_paths:
                 pose_prim = stage.GetPrimAtPath(pose_path)
                 robot_targets = pose_prim.GetRelationship(POSE_ROBOT_RELATIONSHIP).GetTargets()
-                pose_tcp = pose_prim.GetAttribute(POSE_TCP_ATTRIBUTE).Get()
+                pose_tcp = pose_prim.GetAttribute(POSE_ACTIVE_TCP_ATTRIBUTE).Get()
                 if (
                     pose_tcp
                     and pose_tcp != default_tcp
@@ -1486,7 +1570,10 @@ class PoseService:
             seed = await self.current_joint_positions(robot_prim_path)
         solution = await _call_server(
             self._server_client.inverse_kinematics(
-                robot_id, [pose], seed, pose_prim.GetAttribute(POSE_TCP_ATTRIBUTE).Get() or None
+                robot_id,
+                [pose],
+                seed,
+                pose_prim.GetAttribute(POSE_ACTIVE_TCP_ATTRIBUTE).Get() or None,
             )
         )
         if stage is not self._stage or not pose_prim.IsValid():
@@ -1699,12 +1786,29 @@ def find_tcp_name(prim: Usd.Prim, robot_prim_path: str) -> str | None:
     return None
 
 
+def _rename_old_pose_attributes(pose_prim: Usd.Prim):
+    """Give each attribute of :data:`RENAMED_POSE_ATTRIBUTES` that ``pose_prim`` stores under
+    its old name the current name, keeping its value.
+
+    The current name keeps its value when the pose stores both. The old name is removed from the
+    stage's edit target; one authored only in a weaker layer, such as a referenced file, stays
+    there and is ignored.
+    """
+    for old_name, name in RENAMED_POSE_ATTRIBUTES.items():
+        old_attribute = pose_prim.GetAttribute(old_name)
+        if not old_attribute:
+            continue
+        if old_attribute.HasValue() and not pose_prim.GetAttribute(name).HasValue():
+            pose_prim.CreateAttribute(name, old_attribute.GetTypeName()).Set(old_attribute.Get())
+        pose_prim.RemoveProperty(old_name)
+
+
 def _write_pose_in_base_frame(pose_prim: Usd.Prim, pose: list[float]):
     """Store ``pose``, the pose's ``[x, y, z, rx, ry, rz]`` in its robot's base frame in metres
     and extrinsic XYZ Euler degrees, on the pose, where the Property window shows it."""
-    pose_prim.CreateAttribute(POSE_IN_BASE_FRAME_ATTRIBUTE, Sdf.ValueTypeNames.DoubleArray).Set(
-        pose
-    )
+    pose_prim.CreateAttribute(
+        POSE_ACTIVE_TCP_POSE_IN_BASE_FRAME_ATTRIBUTE, Sdf.ValueTypeNames.DoubleArray
+    ).Set(pose)
 
 
 def _write_pose_solution(
@@ -1750,8 +1854,8 @@ async def _call_server(request):
             raise HTTPException(
                 422,
                 "The Telekinesis Isaac Sim Server no longer has this robot, e.g. because it "
-                "restarted. Press Connect in Telekinesis Isaac Sim Bridge ▸ Telekinesis Isaac "
-                "Sim Server.",
+                "restarted. Press Disconnect, then Connect, in Telekinesis Isaac Sim Bridge ▸ "
+                "Telekinesis Isaac Sim Server.",
             ) from error
         raise HTTPException(422 if error.status_code is not None else 503, str(error)) from error
 
@@ -1798,16 +1902,32 @@ def _define_ghost_pose(
     pose_mesh.CreatePointsAttr(points)
     pose_mesh.CreateFaceVertexCountsAttr(face_vertex_counts)
     pose_mesh.CreateFaceVertexIndicesAttr(face_vertex_indices)
-    local_transform = Gf.Transform(
-        pose_world
-        * omni.usd.get_world_transform_matrix(pose_mesh.GetPrim().GetParent()).GetInverse()
-    )
-    pose_mesh.AddTranslateOp().Set(local_transform.GetTranslation())
-    pose_mesh.AddOrientOp(UsdGeom.XformOp.PrecisionDouble).Set(
-        Gf.Quatd(local_transform.GetRotation().GetQuat())
-    )
-    pose_mesh.AddScaleOp(UsdGeom.XformOp.PrecisionDouble).Set(local_transform.GetScale())
+    _place_pose(pose_mesh.GetPrim(), pose_world)
     return pose_mesh.GetPrim()
+
+
+def _place_pose(pose_prim: Usd.Prim, pose_world: Gf.Matrix4d):
+    """Place the pose ``pose_prim`` at the world transform ``pose_world``, replacing its
+    transform ops: translate, orient and scale ops on a ghost, as :func:`_define_ghost_pose`
+    authors them, and translate and rotateXYZ ops on a frame pose, as
+    ``robot_assembler.define_tcp_marker`` authors them, so the Property window keeps showing them
+    the same way."""
+    pose = UsdGeom.Xformable(pose_prim)
+    local_transform = (
+        pose_world * omni.usd.get_world_transform_matrix(pose_prim.GetParent()).GetInverse()
+    )
+    pose.ClearXformOpOrder()
+    if pose_prim.IsA(UsdGeom.Mesh):
+        local_transform = Gf.Transform(local_transform)
+        pose.AddTranslateOp().Set(local_transform.GetTranslation())
+        pose.AddOrientOp(UsdGeom.XformOp.PrecisionDouble).Set(
+            Gf.Quatd(local_transform.GetRotation().GetQuat())
+        )
+        pose.AddScaleOp(UsdGeom.XformOp.PrecisionDouble).Set(local_transform.GetScale())
+    else:
+        translation, rotation = robot_assembler.matrix_to_translation_rotation(local_transform)
+        pose.AddTranslateOp().Set(Gf.Vec3d(*translation))
+        pose.AddRotateXYZOp().Set(Gf.Vec3f(*rotation))
 
 
 def _set_ghost_look(stage: Usd.Stage, pose_prim: Usd.Prim, reachable: bool):

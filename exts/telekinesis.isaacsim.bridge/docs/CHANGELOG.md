@@ -1,14 +1,68 @@
 # Changelog
+## [0.12.4] - 2026-12-10
+### Added
+- The **Read IO** and **Write IO** Action Graph nodes (`telekinesis.isaacsim.bridge.ReadIO` and
+  `telekinesis.isaacsim.bridge.WriteIO`, category *Telekinesis*). Each time **Exec In** executes,
+  Read IO outputs the selected IO's value and Write IO sets the IO to the input of its value type,
+  as `PUT /articulations/{id}/ios/values` does; both then execute **Exec Out**.
+- The **Telekinesis Properties** section of the Property window, above Raw USD Properties. It
+  lists the `telekinesis:` properties of the selected prim, e.g. a robot, a TCP, a pose or a
+  registered device, and is shown when one such prim is selected. Each is labelled without the
+  `telekinesis:` prefix, e.g. `pose:active_tcp`, and floating-point arrays such as
+  `pose:joint_positions` are shown with 5 decimals, as the Transform section shows numbers; the
+  stored values keep every digit. On a pose it starts with the
+  robot, `active_tcp` and `active_tcp_pose_in_base_frame`. `active_tcp` is a dropdown of the robot's
+  default TCP and the TCPs it has, such as `tool_base` once Add Tool placed it. Picking one keeps
+  the pose's joints and moves the pose's origin to where that TCP is for them, so
+  `active_tcp_pose_in_base_frame` becomes that TCP's pose. A ghost, of the tool or of the whole
+  robot, keeps its look and place; a frame pose's arrows move with the origin.
+- **Add Tool** loads a parallel gripper of your own from its URDF or USD file. A new **Source**
+  dropdown picks **Asset Store** (the Manufacturer and Model dropdowns, as before) or **File**, which
+  shows a **File** row with **Browse...** instead. A `.urdf`, `.usd`, `.usda` or `.usdc` file is
+  previewed, placed with **Auto-calculate Placement** or Position and Rotation, assembled onto the
+  robot at its base link and given the `tool_base` TCP, exactly as an asset store parallel gripper
+  is. Its prim is named after the file. Depends on `omni.kit.window.filepicker`.
+- **Add Tool** also loads a suction gripper of your own. With **Source** set to **File**, a new
+  **Tool Type** row picks **Parallel Gripper** (the default) or **Suction Gripper**. A suction
+  gripper loads from a `.usd`, `.usda` or `.usdc` file that holds an Isaac Sim Surface Gripper
+  (an `IsaacSurfaceGripper` prim and its attachment points), and is registered, assembled and
+  given the `tool_base` TCP exactly as an asset store suction gripper is. A URDF chosen as a
+  suction gripper is refused before anything loads, since a URDF cannot describe a Surface
+  Gripper. A welding gun of your own is not offered.
+### Changed
+- The pose tags `telekinesis:pose:tcp` and `telekinesis:pose:pose_in_base_frame` are renamed
+  `telekinesis:pose:active_tcp` and `telekinesis:pose:active_tcp_pose_in_base_frame`. A pose that
+  stores an old name is given the new one when its stage is opened. `GET /teaching/poses` is
+  unchanged: it still returns `tcp` and `pose`.
+- Robot IOs: every registered articulation has a generic set of IOs, large enough for any
+  supported controller, instead of the eight inputs and outputs of a Universal Robots controller
+  (now `DI0`-`DI23` and `DO0`-`DO23`). It does not model a specific controller, so it also
+  accepts IOs a given real controller lacks.
+### Fixed
+- A robot takes one gripper. `POST /articulations/{id}/assemble_robot` with a second gripper on a
+  robot that already has one now returns 409, naming the gripper to delete first, and **Add Tool**
+  refuses it before loading anything. Before, the second assembly replaced the record of the
+  first, whose articulation could then never be rebound: Isaac Sim logged "Pattern '...' did not
+  match any articulations" and an `is_homogeneous` traceback on every frame. Deleting the gripper
+  from the stage still frees the robot for another.
+- Assembling an articulated gripper, from **Add Tool** or `assemble_robot`, while the timeline
+  plays no longer leaves it unmerged. The assembly now starts only once the timeline's stop has
+  landed, and the arm is bound only once `RobotAssembler` has merged its assembly layer into the
+  stage. Before, the reset of a late stop could be written into the assembly layer, and the arm
+  could be bound before the merge: the gripper's joints were then in no articulation, Isaac Sim
+  logged "failed to find internal joint object for PhysxMimicJointAPI", and the assembly failed
+  with "unknown joint name(s) ['finger_joint']".
+
 ## [0.12.3] - 2026-12-04
 ### Added
-- Robot IOs: every registered articulation has two bool outputs of a simulated control box,
-  `digital_out_0` and `digital_out_1`, read and written through
+- Robot IOs: every registered articulation has the bool IOs of a simulated control box, inputs
+  `DI0`-`DI7` and outputs `DO0`-`DO7` (the names Synapse's `robot.io` uses), read and written through
   `GET /articulations/{id}/ios/description`, `GET /articulations/{id}/ios/values` and
   `PUT /articulations/{id}/ios/values`. The values are held in memory, not in USD.
 - The **On IO Change** Action Graph node (`telekinesis.isaacsim.bridge.OnIOChange`, category
   *Telekinesis*) fires **Change** and outputs the new value each time the selected IO of the
   selected robot changes. The extension now depends on `omni.graph` and `omni.graph.action`.
-- Cameras in the asset catalogue: IDS U3-36L0XC-C, IDS U3-36P0XCP-C-HQ, SensoPart VISOR V20 XE
+- Cameras in the asset store: IDS U3-36L0XC-C, IDS U3-36P0XCP-C-HQ, SensoPart VISOR V20 XE
   (medium field of view), Zivid 2 M70 and RealSense D435i, as bundles under
   `usd/cameras/<manufacturer>/`.
 ### Changed
@@ -19,12 +73,12 @@
   the frame. `telekinesis:pose:tcp` holds that name. Tools without such a frame, such as the
   Robotiq Hand-E, still teach `tool_base`. Synapse's `attach_tool` adds only `tool_base`, so a
   program adds the frame's TCP with `add_tcp`.
-- The catalogue's RealSense D405 is a new bundle, `usd/cameras/RealSense/RealSense_D405.zip`. The
+- The asset store's RealSense D405 is a new bundle, `usd/cameras/RealSense/RealSense_D405.zip`. The
   previous `D405.zip` was about 22% oversized, sat 2.3 m from its root and placed the cameras
   at the housing's front centre instead of at the left imager. The old file stays where it is.
 ### Fixed
 - The Add Camera window lists cameras again. The local `assets_index.json` filed the D405 under
-  `usd/cameras/RealSense`, but the catalogue reads a category's entries from `usd/cameras`, so the
+  `usd/cameras/RealSense`, but the asset store reads a category's entries from `usd/cameras`, so the
   window found no cameras.
 
 ## [0.12.2] - 2026-12-01
@@ -33,6 +87,19 @@
   in the stage and stores a different robot class name (`telekinesis:robot:class_name`). Before,
   the request bound the other robot, so a client for an Epson CX4 at `/World/ur10e` drove the
   UR10e with the Epson's kinematics. Prims without a stored class name are bound as before.
+- The Telekinesis Isaac Sim Server window connects when it is opened, and its button reads
+  **Disconnect** while connected and **Connect** otherwise. Before, the button always read
+  **Connect** and the status only told whether the server answered. **Disconnect** turns the
+  status red and stops the bridge from sending requests to the server until **Connect**: poses
+  are not solved meanwhile, and Add Pose From Joint Positions is locked. Reopening the window
+  after **Disconnect** leaves it disconnected. The status now follows every request the bridge
+  sends to the server, so a server that stops turns it red without reopening the window.
+- The Telekinesis Isaac Sim Server window no longer has a Robots line. A robot that fails to load
+  on **Connect** is notified as a warning instead.
+### Fixed
+- Add Camera listed no cameras, and `GET /asset_library/cameras` answered 404: the local
+  asset index filed the RealSense D405 under `usd/cameras/RealSense` instead of `usd/cameras`. It
+  is now listed as manufacturer `RealSense`, model `D405`.
 
 ## [0.12.1] - 2026-11-30
 ### Added
@@ -143,7 +210,7 @@
 - Right-click a TCP → **Add Pose ▸ From Tool** teaches a pose for that TCP: the pose is placed
   at the TCP, named `<tcp>_Pose`, stores `telekinesis:pose:tcp`, and is solved for that TCP,
   also after the TCP moves. `GET /teaching/poses` returns each pose's `tcp`.
-- Catalogue robots store their default TCP as `telekinesis:robot:default_tcp`, from the new
+- Asset Store robots store their default TCP as `telekinesis:robot:default_tcp`, from the new
   `default_tcp` field of the asset index; loading a robot on the server stores it too.
   `examples/scenes/pick_and_place_scene.py` writes it.
 - **Teaching Tool Bar**, a row docked under the viewport: it opens when one pose is selected, and
@@ -239,7 +306,7 @@
   `telekinesis:robot:id`, deletes the server robots of their previous ids, and lists the loaded
   robots. A robot not loaded yet is loaded the first time a pose needs it, so Connect is only
   needed after the server restarts.
-- A catalogue robot arm loaded by Add Robot or `PUT /articulations` with `asset_info` stores its
+- An asset store robot arm loaded by Add Robot or `PUT /articulations` with `asset_info` stores its
   Synapse class name, in lowercase, as `telekinesis:robot:class_name` (for example
   `universalrobotsur10e` for `universal_robots/ur10e`). The server loads the robot as that class,
   and the bridge then stores the server's exact casing (`UniversalRobotsUR10E`). No robot model
@@ -274,7 +341,7 @@
 - `examples/ur10e_hande_ghost_pick_place.py` picks objects at ghost objects named `PickPose_*`
   and places them at ghost objects named `PlacePose_*`, paired in name order, with the UR10e
   and its Hand-E.
-- `PUT /articulations` that loads a catalogue robot arm into a parent prim that does not exist
+- `PUT /articulations` that loads an asset store robot arm into a parent prim that does not exist
   yet, such as `/World/cr10_assembly/cr10`, builds that parent as the robot's assembly the way
   Add Robot does: an Xform targeting the robot through `telekinesis:assemblyRobot`. Grippers,
   cameras and meshes loaded into it move and delete with the robot, and Add Tool and Add Mesh on
@@ -327,7 +394,7 @@
   mesh under the last folder of its category (`attachments`, `couplers`) instead of its
   manufacturer.
 ### Fixed
-- Fetching a catalogue asset whose bundle is a single USD or mesh file, such as the couplers and
+- Fetching an asset store asset whose bundle is a single USD or mesh file, such as the couplers and
   props, failed with "is not a ZIP". Such a bundle is now stored as it is.
 - A USD asset whose root prim is a Mesh, such as the Robotiq UR coupler, arrived as an Xform
   without geometry, so mounting it failed with "has no mass, colliders or extent". A loaded
@@ -398,8 +465,8 @@
 ### Added
 - `PUT /articulations`, `PUT /surface_grippers` and `POST /stage/scene/reference` take an
   optional `asset_info` (`{"category", "manufacturer", "model"}`) in place of a file: the bridge
-  downloads that catalogue asset into its cache once and loads it. An articulation loaded this
-  way gets the catalogue's default joint configuration and mount link unless the request gives
+  downloads that asset store asset into its cache once and loads it. An articulation loaded this
+  way gets the asset store's default joint configuration and mount link unless the request gives
   its own. Nothing is downloaded when a prim is already at the path; giving `asset_info` with a
   file is a 400. `uri` of `POST /stage/scene/reference` is now optional. The Add Robot, Add Tool
   and Add Mesh windows load through `asset_info` too.
@@ -453,8 +520,8 @@
   `POST /asset_library/fetch` downloads an asset bundle into the bridge's local cache once and
   returns its entry with the local path of the bundle's main file (its URDF, or its USD, OBJ,
   GLB or glTF file).
-- Add Robot uses a catalogue entry's `simulation_mount_link` as the robot's mount link.
-- Right-click Create → Telekinesis Isaac Sim Bridge → Add Tool loads a parallel or suction gripper.
+- Add Robot uses an asset store entry's `simulation_mount_link` as the robot's mount link.
+- Right-click Create → Telekinesis Isaac Sim Bridge → Add Tool loads a gripper.
   On a robot, it is loaded beside the robot (in its `<model>_assembly` Xform), outside any rigid
   body the robot stands in, and assembled onto the robot's mount link at the entered offset, as `assemble_robot` does;
   elsewhere it is only loaded. A robot that stores no mount link refuses the add before

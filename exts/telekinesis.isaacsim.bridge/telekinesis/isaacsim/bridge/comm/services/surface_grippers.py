@@ -51,7 +51,7 @@ class SurfaceGripperService(DeviceRegistry):
 
     def __init__(self, asset_library_service: AssetLibraryService):
         super().__init__()
-        # Downloads the catalogue asset a create names by asset_info.
+        # Downloads the asset store asset a create names by asset_info.
         self._asset_library_service = asset_library_service
         # Called with a surface_gripper_id when one is deleted, so the articulation
         # service can drop any assembly record naming it. Set by BridgeServer when
@@ -87,7 +87,7 @@ class SurfaceGripperService(DeviceRegistry):
         counterpart to the articulation route. It can still be loaded rather than
         prepared by hand: ``usd_path`` is a prepared USD asset that is referenced
         onto ``prim_path`` when nothing is there yet. ``asset_info``
-        (``{"category", "manufacturer", "model"}``) instead names a catalogue asset,
+        (``{"category", "manufacturer", "model"}``) instead names an asset store asset,
         which is downloaded into the cache once and referenced the same way. At most
         one of the two is given (400 otherwise).
         """
@@ -123,7 +123,7 @@ class SurfaceGripperService(DeviceRegistry):
             }
 
     async def _load_if_missing(self, prim_path, usd_path, asset_info):
-        """Reference ``usd_path``, or the catalogue asset ``asset_info``, onto ``prim_path``.
+        """Reference ``usd_path``, or the asset store asset ``asset_info``, onto ``prim_path``.
 
         A prim that is already in the stage is used as it is and ``usd_path`` and
         ``asset_info`` have no effect, so a client may pass either defensively on

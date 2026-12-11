@@ -128,8 +128,8 @@ has no URDF representation.
 
 Instead of a file, `PUT /articulations`, `PUT /surface_grippers` and `POST /stage/scene/reference`
 also take `asset_info` (`{"category", "manufacturer", "model"}`, as `GET /asset_library` lists
-it): the bridge downloads that catalogue asset into its cache once and loads it, and an articulation
-loaded this way gets the catalogue's default joint configuration and mount link unless the request
+it): the bridge downloads that asset store asset into its cache once and loads it, and an articulation
+loaded this way gets the asset store's default joint configuration and mount link unless the request
 gives its own. Nothing is downloaded when a prim is already at the path.
 
 ### Attaching a gripper to an arm
@@ -348,15 +348,15 @@ running at `http://127.0.0.1:6000`.
    poses stored it. Set the Synapse robot's `active_tcp` to `tcp` before passing the pose to its
    `pick` and `place`; `attach_tool` adds `tool_base`, and another TCP is given with
    `robot.add_tcp(name, offset)`, the offset shown below. Reading the poses needs no server once the robot stores its base frame. The same
-   pose is stored on the pose as `telekinesis:pose:pose_in_base_frame`, so it can also be read
-   in the Property window and written into a program that runs without Isaac Sim.
+   pose is stored on the pose as `telekinesis:pose:active_tcp_pose_in_base_frame`, so it can also be
+   read in the Property window's **Telekinesis Properties** section and written into a program that runs without Isaac Sim.
    `examples/ur10e_hande_teach_pick_place.py` picks at poses named `pick_pose*` and places in a
    row from the pose named `start_place_pose`, reading them from Isaac Sim or, on the real robot,
    from values written into the script.
 
 A pose is a single `Mesh` with no physics, saved with the stage. Its origin is the TCP it places,
-and it stores `telekinesis:pose:robot` (its robot), `telekinesis:pose:tcp` (that TCP's name),
-`telekinesis:pose:pose_in_base_frame`
+and it stores `telekinesis:pose:robot` (its robot), `telekinesis:pose:active_tcp` (that TCP's
+name), `telekinesis:pose:active_tcp_pose_in_base_frame`
 (the `pose` above), `telekinesis:pose:joint_names`, `telekinesis:pose:joint_positions` (radians)
 and `telekinesis:pose:reachable`. Poses need a
 stage in metres. When the server is not running, adding a pose reports it and a moved pose keeps
@@ -427,13 +427,16 @@ Sim recommends, so the physics view never breaks.
 ### Robot IOs
 
 Every registered articulation has the IOs of a simulated robot control box, the terminals a
-robot program switches to signal a machine. There are two, both bool outputs: `digital_out_0`
-and `digital_out_1`, each starting `false`.
+robot program switches to signal a machine. They are all bool, start `false` and use the names
+Synapse's `robot.io` uses: inputs `DI<n>` and outputs `DO<n>`. The set is generic, not a model of
+any controller: it is large enough to hold any supported controller's IOs, so it also has IOs a
+given real controller lacks. Which IOs a robot really has comes from its controller's
+specification; `GET /articulations/{id}/ios/description` lists the full simulated set.
 
 - `GET /articulations/{id}/ios/description` lists them as `{io, direction, value_type}`.
 - `GET /articulations/{id}/ios/values` answers `[{io, value}]` for every IO, or for the IOs named
-  with `?ios=digital_out_0&ios=...`.
-- `PUT /articulations/{id}/ios/values` takes `[{"io": "digital_out_0", "value": true}, ...]`, sets
+  with `?ios=DO0&ios=...`.
+- `PUT /articulations/{id}/ios/values` takes `[{"io": "DO0", "value": true}, ...]`, sets
   the IOs in order and answers their values. An unknown IO answers 404 and a value of the wrong
   type (`1` for a bool IO) 422; either way nothing is written.
 
@@ -447,6 +450,16 @@ time the IO changes value it fires **Change** and outputs the new value on **Boo
 nothing, and several changes written at once fire once each, one per evaluation. The node runs
 while the timeline plays. A
 Robot that is not a registered articulation, or an IO it does not have, logs a warning once.
+
+The **Read IO** and **Write IO** nodes (category *Telekinesis*) take the same **Robot** and
+**IO** and act each time **Exec In** executes. Read IO outputs the IO's current value on
+**Boolean** (or **Integer** / **Float**). Write IO sets the IO to its **Boolean** (or
+**Integer** / **Float**) input, the one of the IO's value type, and outputs the IO's value
+after the write. Its write is the one `PUT /articulations/{id}/ios/values` makes: On IO Change
+nodes watching the IO fire, and every client reading it sees the new value. Both nodes then
+execute **Exec Out**. A Robot or IO that is not set, a Robot that is not a registered
+articulation, or an IO it does not have logs a warning on every execution, and **Exec Out**
+does not execute.
 
 ### WebSocket routes
 

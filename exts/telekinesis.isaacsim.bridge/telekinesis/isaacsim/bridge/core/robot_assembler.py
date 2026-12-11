@@ -26,6 +26,7 @@ omni/isaac imports live at module top (only imported inside Isaac Sim), matching
 enabled + imported lazily inside the two assembly functions.
 """
 
+import contextlib
 import math
 
 import carb
@@ -44,6 +45,10 @@ _BIND_RETRIES = 60
 # body1 the mounted body. Matched on to clear out the ones an earlier assembly of the
 # same gripper left behind, and to recognise a merged gripper.
 MOUNT_JOINT_NAME = "AssemblerFixedJoint"
+# Updates to wait at most for a stop of the timeline to land, about two seconds at 60 Hz.
+STOP_TIMEOUT_FRAMES = 120
+# Updates to wait at most for RobotAssembler to merge its assembly layer into the stage.
+ASSEMBLY_MERGE_TIMEOUT_FRAMES = 300
 # PhysX's default density, in kg/m^3, used to weigh a mounted prim that has no mass.
 _MOUNTED_PRIM_DENSITY = 1000.0
 # Name of the Xform under the mount link that holds the active-TCP marker place_tcp draws.
@@ -191,7 +196,7 @@ async def assemble_tool(
     ext_manager.set_extension_enabled_immediate("isaacsim.robot_setup.assembler", True)
     from isaacsim.robot_setup.assembler import RobotAssembler
 
-    omni.timeline.get_timeline_interface().stop()
+    await stop_timeline_and_settle()
 
     if not stage.GetPrimAtPath(arm_prim).IsValid():
         raise RuntimeError(f"arm prim {arm_prim!r} not found in the open stage")
@@ -201,26 +206,81 @@ async def assemble_tool(
     arm_mount = find_prim_by_name(stage, arm_prim, arm_mount_link)
     gripper_mount = find_prim_by_name(stage, gripper_prim, gripper_mount_link)
 
+    session_sublayers_before = list(stage.GetSessionLayer().subLayerPaths)
+    edit_target_before = stage.GetEditTarget()
+
     assembler = RobotAssembler()
-    assembler.begin_assembly(
-        stage,
-        arm_prim,
-        arm_mount,
-        gripper_prim,
-        gripper_mount,
-        namespace,
-        variant,
-    )
+    with _default_prim_cleared_unless_ancestor_of(stage, gripper_prim):
+        assembler.begin_assembly(
+            stage,
+            arm_prim,
+            arm_mount,
+            gripper_prim,
+            gripper_mount,
+            namespace,
+            variant,
+        )
 
-    apply_attach_offset(gripper_prim, offset)
+        apply_attach_offset(gripper_prim, offset)
 
-    assembler.assemble()
+        assembler.assemble()
     _disable_world_welds(stage, gripper_prim)
     assembler.finish_assemble()
+    await _wait_for_assembly_layer_merged(stage, session_sublayers_before)
+    # RobotAssembler leaves the edit target on its session layer, which it has now
+    # removed; later edits, and PhysX's reset at the next stop, belong in the stage's own.
+    stage.SetEditTarget(edit_target_before)
 
     app = omni.kit.app.get_app()
     await app.next_update_async()
     await app.next_update_async()
+
+
+@contextlib.contextmanager
+def _default_prim_cleared_unless_ancestor_of(stage, prim_path):
+    """Clear the stage's default prim while ``RobotAssembler`` assembles, unless it is above
+    ``prim_path``.
+
+    ``RobotAssembler`` names its mount joint with ``generate_next_free_path``, which puts
+    the default prim's path in front of any path outside it. A stage whose default prim
+    is ``/World`` while the robot sits under ``/FlatGrid`` therefore gets the joint at
+    ``/World/FlatGrid/.../AssemblerFixedJoint``, outside the gripper, and the assembly
+    layer's merge, which only moves the gripper's own prims, drops it. The default prim
+    is restored on exit.
+    """
+    default_prim_path = stage.GetRootLayer().defaultPrim
+    if not default_prim_path or Sdf.Path(prim_path).HasPrefix(
+        Sdf.Path(default_prim_path).MakeAbsolutePath(Sdf.Path.absoluteRootPath)
+    ):
+        yield
+        return
+    stage.ClearDefaultPrim()
+    try:
+        yield
+    finally:
+        stage.GetRootLayer().defaultPrim = default_prim_path
+
+
+async def _wait_for_assembly_layer_merged(stage, session_sublayers_before):
+    """Wait until ``RobotAssembler.finish_assemble`` has merged its session layer away.
+
+    ``finish_assemble`` returns at once and moves the assembly -- the mount joint and
+    the removal of the gripper's articulation root -- from its session layer into the
+    root layer a few updates later, then removes that layer. Playing the timeline
+    before then binds the arm without the gripper's joints, and the move recomposes the
+    gripper under a running simulation. The layer is gone from the session layer's
+    sublayers once the move is done.
+    """
+    session_layer = stage.GetSessionLayer()
+    app = omni.kit.app.get_app()
+    for _ in range(ASSEMBLY_MERGE_TIMEOUT_FRAMES):
+        if list(session_layer.subLayerPaths) == session_sublayers_before:
+            return
+        await app.next_update_async()
+    carb.log_warn(
+        "[bridge] RobotAssembler had not merged its assembly layer after "
+        f"{ASSEMBLY_MERGE_TIMEOUT_FRAMES} updates; binding the assembly anyway"
+    )
 
 
 def _disable_world_welds(stage, gripper_prim):
@@ -757,6 +817,30 @@ def _park_attachment_points(stage, isaac_assembler, attachment_point_paths, arm_
         isaac_assembler.set_opposite_body_transform(
             stage, cache, joint.GetPrim(), body0base=True, fixpos=True, fixrot=True
         )
+
+
+async def stop_timeline_and_settle():
+    """Stop the timeline and return only once the stop, and the reset it brings, has landed.
+
+    A stop resets the stage to how it was before the timeline was played, and PhysX
+    writes that reset into the stage's edit-target layer when the stop is processed,
+    which in the Isaac Sim window is an update or more after ``stop()`` is called.
+    ``RobotAssembler`` switches the edit target to its own session layer as soon as an
+    assembly begins, so an assembly started before the stop lands has the reset written
+    into its layer, over the mount joint and the removal of the gripper's articulation
+    root: the gripper is left unmerged, its joints in no articulation, and the arm's
+    articulation without them. Waiting for the timeline to report stopped, then a
+    couple more updates for PhysX to finish its reset, keeps the two apart.
+    """
+    timeline = omni.timeline.get_timeline_interface()
+    app = omni.kit.app.get_app()
+    timeline.stop()
+    for _ in range(STOP_TIMEOUT_FRAMES):
+        if timeline.is_stopped():
+            break
+        await app.next_update_async()
+    await app.next_update_async()
+    await app.next_update_async()
 
 
 async def play_timeline_with_valid_physics_view():

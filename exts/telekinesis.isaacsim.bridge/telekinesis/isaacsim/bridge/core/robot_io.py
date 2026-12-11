@@ -14,10 +14,13 @@ written to USD, and a stage that is saved and reopened starts from the defaults.
 from collections.abc import Callable
 
 # Every robot's control box has these IOs: name -> (direction, value type, default).
-# The direction is seen from the robot program: it writes its outputs.
+# The direction is seen from the robot program: it writes its outputs. The names are
+# the ones Synapse's robot.io uses on every robot brand and on hardware. The set is generic,
+# not a model of any controller: it is large enough to hold any supported controller's IOs,
+# so it accepts IOs a given real controller does not have.
 ROBOT_IOS = {
-    "digital_out_0": ("output", bool, False),
-    "digital_out_1": ("output", bool, False),
+    **{f"DI{index}": ("input", bool, False) for index in range(24)},
+    **{f"DO{index}": ("output", bool, False) for index in range(24)},
 }
 
 IOValue = bool | int | float
@@ -32,8 +35,8 @@ class RobotIO:
 
     Example:
         robot_io = RobotIO()
-        unsubscribe = robot_io.subscribe("digital_out_0", lambda io, value: print(io, value))
-        robot_io.write("digital_out_0", True)  # prints "digital_out_0 True"
+        unsubscribe = robot_io.subscribe("DO0", lambda io, value: print(io, value))
+        robot_io.write("DO0", True)  # prints "DO0 True"
         unsubscribe()
     """
 

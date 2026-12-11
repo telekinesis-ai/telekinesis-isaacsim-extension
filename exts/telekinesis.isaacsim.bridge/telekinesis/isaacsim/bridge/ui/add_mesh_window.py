@@ -46,7 +46,7 @@ class AddMeshWindow(AddAssetWindow):
     GROUP_LABEL = "Group"
 
     def asset_categories(self) -> list[str]:
-        """Offer the attachment and coupler meshes of the catalogue."""
+        """Offer the attachment and coupler meshes of the asset store."""
         return MESH_CATEGORIES
 
     def group_of_asset(self, asset: dict) -> str:

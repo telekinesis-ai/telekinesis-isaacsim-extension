@@ -1,6 +1,6 @@
 [package]
 name = "telekinesis.isaacsim.bridge"
-version = "0.12.3"
+version = "0.12.4"
 category = "Simulation"
 title = "Telekinesis Isaac Sim Bridge"
 description = "HTTP and WebSocket bridge for connecting NVIDIA Isaac Sim to local applications with real-time articulation control and streaming."
@@ -27,7 +27,10 @@ writeTarget.kit = true
 "omni.kit.manipulator.tool.snap" = {}
 "omni.kit.manipulator.transform" = {}
 "omni.kit.notification_manager" = {}
+"omni.kit.property.usd" = {}
 "omni.kit.viewport.utility" = {}
+"omni.kit.window.filepicker" = {}
+"omni.kit.window.property" = {}
 "omni.ui.scene" = {}
 "omni.kit.uiapp" = {}
 "omni.usd.schema.physx" = {}

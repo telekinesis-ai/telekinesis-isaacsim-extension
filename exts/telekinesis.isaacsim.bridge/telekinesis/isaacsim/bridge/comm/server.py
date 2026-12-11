@@ -316,7 +316,7 @@ class BridgeServer:
 
         # One shared instance of each service for the app's lifetime. The routers
         # reach them via Depends (see .dependencies), keyed by these app.state names.
-        # The services that load assets download a catalogue asset through this one.
+        # The services that load assets download an asset store asset through this one.
         asset_library_service = AssetLibraryService()
         surface_gripper_service = SurfaceGripperService(asset_library_service)
         articulation_service = ArticulationService(surface_gripper_service, asset_library_service)

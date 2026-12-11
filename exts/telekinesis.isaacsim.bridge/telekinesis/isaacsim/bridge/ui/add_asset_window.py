@@ -22,11 +22,18 @@ from .asset_ghost import AssetGhost
 from .placement_gizmo import PlacementGizmo
 from .transformation_fields import TransformationFields
 
-# Shown in the Manufacturer dropdown for catalogue entries listed without a manufacturer.
+# Shown in the Manufacturer dropdown for asset store entries listed without a manufacturer.
 GENERIC_MANUFACTURER_LABEL = "Generic"
-# First entry of the group and Model dropdowns; it matches no catalogue entry, so
+# First entry of the group and Model dropdowns; it matches no asset store entry, so
 # nothing is loaded while it is selected.
 NO_SELECTION_LABEL = "None"
+# Entries of the Source dropdown, shown by a window that also loads assets from files.
+ASSET_STORE_SOURCE_LABEL = "Asset Store"
+FILE_SOURCE_LABEL = "File"
+# Key of the entry that stands for an asset loaded from a file; asset store entries lack it.
+FILE_PATH_KEY = "file_path"
+# Width, in pixels, of the Browse button at the end of the File row.
+BROWSE_BUTTON_WIDTH = 80
 # Width, in pixels, of every button in the windows' centered button rows.
 BUTTON_WIDTH = 180
 # Size, in pixels, every Add window opens at, so the Add windows all look alike.
@@ -100,7 +107,7 @@ def deselect_all():
 class AddAssetWindow(abc.ABC):
     """A window that adds one asset from the Telekinesis asset library to the stage.
 
-    The user picks a group and a model from the catalogue categories the window
+    The user picks a group and a model from the asset store categories the window
     covers. The group dropdown is labelled :attr:`GROUP_LABEL` and lists what
     :meth:`group_of_asset` returns, the manufacturer unless a subclass groups
     otherwise. Both read None whenever the window opens, and picking a group sets
@@ -122,12 +129,24 @@ class AddAssetWindow(abc.ABC):
     added. The window closes when another stage is opened. Pressing Add checks that a model is
     selected and that the Attaching Prim exists; if not, the window stays open and
     its status line says why. Otherwise the window closes, which removes the ghost,
-    and the selected catalogue entry is handed to :meth:`add_selected_asset`, which
+    and the selected asset store entry is handed to :meth:`add_selected_asset`, which
     loads it through the bridge services by its ``asset_info`` -- the services
     download it into the local cache once -- so the result is the same as an HTTP
     client doing it. Progress and the outcome are shown as notifications, an error as
     a warning that stays until dismissed. Add is disabled while an add runs. Every add
     creates a new prim: a name already taken in the stage gets a numeric suffix.
+
+    A subclass that sets :attr:`FILE_EXTENSIONS` also loads an asset from a file of
+    its own. The window then opens with a Source dropdown: Asset Store shows the group
+    and Model dropdowns, File shows a File row instead, whose path is typed or chosen
+    with Browse, and any rows :meth:`build_extra_file_rows` adds below it. A file with
+    one of those extensions that exists stands for an entry of the category
+    :meth:`file_category` returns, :attr:`FILE_CATEGORY` by default, named after the
+    file, and carries its path
+    under :data:`FILE_PATH_KEY`; its ghost and its add follow the same flow as an
+    asset store entry's, and :meth:`load_sources` hands it to the services as a
+    ``urdf_path`` or ``usd_path`` instead of an ``asset_info``. A file's preview is
+    rebuilt every time the window opens, so an edited file shows its latest version.
 
     A subclass names its categories, may group them differently, may add buttons and
     hints, names its transformation frame, places the ghost where its add puts the
@@ -141,6 +160,12 @@ class AddAssetWindow(abc.ABC):
 
     # Label of the dropdown that lists the groups :meth:`group_of_asset` returns.
     GROUP_LABEL = "Manufacturer"
+    # Lower-case extensions of the files the window also loads an asset from, e.g.
+    # (".urdf", ".usd"); empty, the default, offers the asset store only.
+    FILE_EXTENSIONS: tuple[str, ...] = ()
+    # Category an asset loaded from a file is added as, unless file_category says
+    # otherwise; set it with FILE_EXTENSIONS.
+    FILE_CATEGORY: str | None = None
 
     def __init__(
         self,
@@ -152,12 +177,12 @@ class AddAssetWindow(abc.ABC):
         self._articulation_service = articulation_service
         # Entries of every category this window covers, each tagged with its "category".
         self._assets: list[dict] = []
-        # The catalogue load running or last run; None until the window is first shown.
-        self._catalogue_load: asyncio.Future | None = None
+        # The asset store load running or last run; None until the window is first shown.
+        self._asset_store_load: asyncio.Future | None = None
         self._ghost = AssetGhost()
-        # Main file of a catalogue asset -> the USD its ghost shows, built once per session.
+        # Main file of an asset store asset -> the USD its ghost shows, built once per session.
         self._preview_asset_paths: dict[str, Path] = {}
-        # The catalogue entry the ghost shows, None while no ghost is shown.
+        # The asset store entry the ghost shows, None while no ghost is shown.
         self._ghost_asset: dict | None = None
         # The ghost refresh running or last run, and whether a change arrived since it
         # last read the window.
@@ -172,10 +197,29 @@ class AddAssetWindow(abc.ABC):
         self._gizmo_in_asset = Gf.Matrix4d(1.0)
         # Clears every selection while the window is open; None while it is closed.
         self._selection_subscription = None
+        # Resolved file path -> the entry that stands for it, so the ghost keeps showing
+        # the same file while it is selected; emptied whenever the window opens.
+        self._file_assets: dict[str, dict] = {}
+        # The Browse dialog, created on its first use.
+        self._file_picker = None
+        self._source_dropdown = None
+        self._file_row = None
+        self._file_path_model = None
+        # The rows build_extra_file_rows adds, shown with the File row.
+        self._extra_file_rows = None
 
         self._window = ui.Window(title, width=WINDOW_WIDTH, height=WINDOW_HEIGHT, visible=False)
         self._window.set_visibility_changed_fn(self._on_visibility_changed)
         with self._window.frame, ui.VStack(spacing=5, height=0):
+            if self.FILE_EXTENSIONS:
+                self._source_dropdown = element_wrappers.DropDown(
+                    "Source",
+                    on_selection_fn=self._on_source_selected,
+                    add_flourish=False,
+                )
+                self._source_dropdown.set_items(
+                    [ASSET_STORE_SOURCE_LABEL, FILE_SOURCE_LABEL], select_index=0
+                )
             # Every row is a label of the property panel's label width and a field
             # filling the rest, so the fields line up on both edges.
             self._group_dropdown = element_wrappers.DropDown(
@@ -189,6 +233,26 @@ class AddAssetWindow(abc.ABC):
                 on_selection_fn=lambda _: self.update_ghost(),
                 add_flourish=False,
             )
+            if self.FILE_EXTENSIONS:
+                # Shown instead of the group and Model dropdowns while Source is File.
+                self._file_row = ui.HStack(height=0, spacing=5, visible=False)
+                with self._file_row:
+                    ui.Label(
+                        "File",
+                        width=templates.LABEL_WIDTH,
+                        alignment=ui.Alignment.LEFT_CENTER,
+                        tooltip=f"A {self._file_types_text()} file to add",
+                    )
+                    self._file_path_model = ui.StringField().model
+                    self._file_path_model.add_value_changed_fn(lambda _: self.update_ghost())
+                    ui.Button(
+                        "Browse...",
+                        width=BROWSE_BUTTON_WIDTH,
+                        clicked_fn=self._on_browse_clicked,
+                    )
+                self._extra_file_rows = ui.VStack(height=0, spacing=5, visible=False)
+                with self._extra_file_rows:
+                    self.build_extra_file_rows()
             # Built directly because Isaac's StringField always ends its row with a
             # decoration the other rows do not have.
             with ui.HStack(height=0):
@@ -217,16 +281,16 @@ class AddAssetWindow(abc.ABC):
 
     @abc.abstractmethod
     def asset_categories(self) -> list[str]:
-        """Return the catalogue categories this window offers, e.g. ``["robots/manipulators"]``.
+        """Return the asset store categories this window offers, e.g. ``["robots/manipulators"]``.
 
-        Called when the catalogue is first loaded. The entries of all returned
+        Called when the asset store is first loaded. The entries of all returned
         categories share the group and Model dropdowns.
         """
 
     def group_of_asset(self, asset: dict) -> str:
         """Return the group dropdown entry ``asset`` is listed under.
 
-        Called whenever the dropdowns are filled or read, with a catalogue entry tagged
+        Called whenever the dropdowns are filled or read, with an asset store entry tagged
         with its ``category``. Models of one group must have distinct names.
 
         Optional; the default is the asset's manufacturer, and
@@ -241,6 +305,25 @@ class AddAssetWindow(abc.ABC):
         Called once from the constructor, inside that centered horizontal row; give
         each button a width of :data:`BUTTON_WIDTH`.
         """
+
+    def build_extra_file_rows(self):
+        """Build rows shown below the File row while Source is File. Optional; the
+        default builds none.
+
+        Called once from the constructor, inside a vertical stack, only for a window
+        with :attr:`FILE_EXTENSIONS`; build each row as a label of the property panel's
+        label width and a field filling the rest, as the File row is.
+        """
+
+    def file_category(self) -> str:
+        """Return the category the file in the File row is added as.
+
+        Called whenever the selected file is read, so it may follow a row of
+        :meth:`build_extra_file_rows`; a file added as another category is a new entry.
+
+        Optional; the default is :attr:`FILE_CATEGORY`.
+        """
+        return self.FILE_CATEGORY
 
     def build_extra_hints(self):
         """Build hints shown below the move/rotate hint. Optional; the default builds none.
@@ -303,28 +386,47 @@ class AddAssetWindow(abc.ABC):
 
     @abc.abstractmethod
     async def add_selected_asset(self, asset: dict, attaching_prim_path: str) -> str:
-        """Load the selected catalogue asset into the stage at ``attaching_prim_path``.
+        """Load the selected asset store asset into the stage at ``attaching_prim_path``.
 
         Called when Add is pressed, with ``attaching_prim_path`` naming a prim in the
-        stage. ``asset`` is the selected catalogue entry (``manufacturer``, ``model``,
-        ``bundle``, ``category`` and any extra index fields). Must load it through the
-        bridge services by passing ``asset`` as their ``asset_info``, so they download
-        it and apply the catalogue's defaults, and place new prims at
-        :meth:`_free_destination_path`. May raise the services' ``HTTPException`` or
-        the core layer's ``RuntimeError``, whose message is shown to the user.
+        stage. ``asset`` is the selected asset store entry (``manufacturer``, ``model``,
+        ``bundle``, ``category`` and any extra index fields), or the entry that stands
+        for a file (see :attr:`FILE_EXTENSIONS`). Must load it through the bridge
+        services with the keyword arguments :meth:`load_sources` returns -- for an
+        asset store entry ``asset_info``, so they download it and apply the asset store's
+        defaults -- and place new prims at :meth:`_free_destination_path`. May raise
+        the services' ``HTTPException`` or the core layer's ``RuntimeError``, whose
+        message is shown to the user.
 
         Returns the message shown on success.
         """
 
+    @staticmethod
+    def load_sources(asset: dict) -> dict:
+        """Return the keyword arguments that load ``asset`` through the bridge services.
+
+        ``urdf_path``, ``usd_path`` and ``asset_info``, of which exactly one is set: the
+        file of an entry that stands for a file, by its extension, otherwise the
+        asset store entry itself.
+        """
+        file_path = asset.get(FILE_PATH_KEY)
+        if file_path is None:
+            return {"urdf_path": None, "usd_path": None, "asset_info": asset}
+        if Path(file_path).suffix.lower() == ".urdf":
+            return {"urdf_path": file_path, "usd_path": None, "asset_info": None}
+        return {"urdf_path": None, "usd_path": file_path, "asset_info": None}
+
     def show(self, attaching_prim_path: str):
         """Open the window with ``attaching_prim_path`` pre-filled as the Attaching Prim.
 
-        The catalogue is loaded on the first open, and retried on later opens until
+        The asset store is loaded on the first open, and retried on later opens until
         it yields any asset. Opening the window while it loads starts no second load.
         The group and Model are set to None, and Position and Rotation are reset to
         zero unless an add is running.
         """
         self._attaching_prim_model.set_value(attaching_prim_path)
+        # A file may have been edited since the window was last open: preview it anew.
+        self._file_assets.clear()
         # Add is disabled exactly while an add runs, and that add still reads the fields.
         if self._add_button.enabled:
             self._transformation_fields.reset()
@@ -332,8 +434,8 @@ class AddAssetWindow(abc.ABC):
             # Selecting the group's None also sets Model to None.
             self._group_dropdown.set_selection(NO_SELECTION_LABEL)
         self._window.visible = True
-        if not self._assets and (self._catalogue_load is None or self._catalogue_load.done()):
-            self._catalogue_load = asyncio.ensure_future(self._load_catalogue())
+        if not self._assets and (self._asset_store_load is None or self._asset_store_load.done()):
+            self._asset_store_load = asyncio.ensure_future(self._load_asset_store())
         self.update_ghost()
 
     def update_ghost(self):
@@ -355,6 +457,9 @@ class AddAssetWindow(abc.ABC):
         """Remove the ghost and the gizmo and release the window's widgets."""
         self._ghost.remove()
         self._gizmo.destroy()
+        if self._file_picker is not None:
+            self._file_picker.destroy()
+            self._file_picker = None
         self._selection_subscription = None
         self._window.destroy()
 
@@ -438,19 +543,24 @@ class AddAssetWindow(abc.ABC):
 
         if asset is not self._ghost_asset:
             self._status_label.text = "Loading preview..."
-            fetched = await self._asset_library_service.fetch_asset(
-                asset["category"], asset["manufacturer"], asset["model"]
-            )
-            main_file = fetched["local_path"]
-            if main_file not in self._preview_asset_paths:
-                self._preview_asset_paths[main_file] = await asset_loader.build_preview_asset(
-                    main_file
+            if FILE_PATH_KEY in asset:
+                # A file of the user's own may change between opens, so it is not cached.
+                preview_path = await asset_loader.build_preview_asset(asset[FILE_PATH_KEY])
+            else:
+                fetched = await self._asset_library_service.fetch_asset(
+                    asset["category"], asset["manufacturer"], asset["model"]
                 )
+                main_file = fetched["local_path"]
+                if main_file not in self._preview_asset_paths:
+                    self._preview_asset_paths[main_file] = await asset_loader.build_preview_asset(
+                        main_file
+                    )
+                preview_path = self._preview_asset_paths[main_file]
             if self._ghost_outdated:
                 # The window changed while the preview loaded; the next pass shows the
                 # latest selection instead of this one.
                 return
-            self._ghost.show(self._preview_asset_paths[main_file])
+            self._ghost.show(preview_path)
             self._ghost_asset = asset
             self._status_label.text = ""
         transformation_frame = await self.transformation_frame(attaching_prim_path)
@@ -521,12 +631,12 @@ class AddAssetWindow(abc.ABC):
             omni.usd.get_context().get_stage().GetPrimAtPath(prim_path)
         )
 
-    async def _load_catalogue(self):
+    async def _load_asset_store(self):
         """Fill the dropdowns from every category; report categories that fail to load.
 
         A category that fails (e.g. one with no assets yet) does not hide the others.
         """
-        self._status_label.text = "Loading asset catalogue..."
+        self._status_label.text = "Loading asset store..."
         assets = []
         errors = []
         for category in self.asset_categories():
@@ -558,8 +668,90 @@ class AddAssetWindow(abc.ABC):
             ),
         ]
 
+    def _file_source_selected(self) -> bool:
+        """Return whether Source is File, which only a window with FILE_EXTENSIONS offers."""
+        return (
+            self._source_dropdown is not None
+            and self._source_dropdown.get_selection() == FILE_SOURCE_LABEL
+        )
+
+    def _file_types_text(self) -> str:
+        """Return the accepted extensions as text, e.g. ``".urdf, .usd or .usda"``."""
+        *others, last = self.FILE_EXTENSIONS
+        return f"{', '.join(others)} or {last}" if others else last
+
+    def _on_source_selected(self, _source: str):
+        """Show the group and Model dropdowns for Asset Store, the File row for File."""
+        if self._file_row is None:
+            # Selecting Asset Store while the window is still being built.
+            return
+        file_source = self._file_source_selected()
+        self._group_dropdown.visible = not file_source
+        self._model_dropdown.visible = not file_source
+        self._file_row.visible = file_source
+        self._extra_file_rows.visible = file_source
+        self._status_label.text = ""
+        self.update_ghost()
+
+    def _on_browse_clicked(self):
+        """Open a file dialog listing folders and files with the accepted extensions."""
+        # Imported on first use: the dialog's extension loads only when Browse is pressed.
+        from omni.kit.window.filepicker import (  # pylint: disable=import-outside-toplevel
+            FilePickerDialog,
+        )
+
+        if self._file_picker is None:
+            self._file_picker = FilePickerDialog(
+                f"Choose a {self._file_types_text()} file",
+                apply_button_label="Choose",
+                click_apply_handler=self._on_file_chosen,
+                click_cancel_handler=lambda _file_name, _dir_name: self._file_picker.hide(),
+                item_filter_fn=lambda item: (
+                    item.is_folder or Path(item.path).suffix.lower() in self.FILE_EXTENSIONS
+                ),
+            )
+        self._file_picker.show()
+
+    def _on_file_chosen(self, file_name: str, dir_name: str):
+        """Enter the chosen file in the File row, which previews it."""
+        self._file_picker.hide()
+        if file_name:
+            self._file_path_model.set_value(str(Path(dir_name) / file_name))
+
+    def _selected_file_asset(self) -> dict | None:
+        """Return the entry that stands for the file in the File row, or ``None`` while the
+        row names no existing file with an accepted extension."""
+        path_text = self._file_path_model.get_value_as_string().strip().strip('"')
+        if not path_text:
+            return None
+        path = Path(path_text)
+        if path.suffix.lower() not in self.FILE_EXTENSIONS or not path.is_file():
+            return None
+        resolved_path = str(path.resolve())
+        category = self.file_category()
+        # Keyed by category too: the same file added as another kind of asset is
+        # another entry, so the ghost refresh sees the change.
+        file_key = f"{category}|{resolved_path}"
+        if file_key not in self._file_assets:
+            self._file_assets[file_key] = {
+                "category": category,
+                "manufacturer": "",
+                "model": path.stem,
+                FILE_PATH_KEY: resolved_path,
+            }
+        return self._file_assets[file_key]
+
+    def _asset_label(self, asset: dict) -> str:
+        """Return how notifications name ``asset``: its file name, or its group and model."""
+        if FILE_PATH_KEY in asset:
+            return Path(asset[FILE_PATH_KEY]).name
+        return f"{self.group_of_asset(asset)} {asset['model']}"
+
     def _selected_asset(self) -> dict | None:
-        """Return the catalogue entry selected in the dropdowns, or ``None`` when there is none."""
+        """Return the asset store entry selected in the dropdowns, or the entry that stands for
+        the file in the File row while Source is File, or ``None`` when there is none."""
+        if self._file_source_selected():
+            return self._selected_file_asset()
         group = self._group_dropdown.get_selection()
         model = self._model_dropdown.get_selection()
         return next(
@@ -580,7 +772,12 @@ class AddAssetWindow(abc.ABC):
         """
         asset = self._selected_asset()
         if asset is None:
-            self._status_label.text = f"Select a {self.GROUP_LABEL.lower()} and model first."
+            if self._file_source_selected():
+                self._status_label.text = (
+                    f"Choose a {self._file_types_text()} file that exists, with Browse."
+                )
+            else:
+                self._status_label.text = f"Select a {self.GROUP_LABEL.lower()} and model first."
             return
         attaching_prim_path = self._attaching_prim_model.get_value_as_string()
         if not omni.usd.get_context().get_stage().GetPrimAtPath(attaching_prim_path):
@@ -593,7 +790,7 @@ class AddAssetWindow(abc.ABC):
 
     async def _add_asset(self, asset: dict, attaching_prim_path: str):
         """Pass ``asset`` to :meth:`add_selected_asset` and notify the outcome."""
-        asset_label = f"{self.group_of_asset(asset)} {asset['model']}"
+        asset_label = self._asset_label(asset)
         self._add_button.enabled = False
         notification_manager.post_notification(f"Adding {asset_label}...")
         try:

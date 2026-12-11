@@ -66,7 +66,7 @@ class AddCameraWindow(AddAssetWindow):
         super().__init__("Add Camera", asset_library_service, articulation_service)
 
     def asset_categories(self) -> list[str]:
-        """Offer the cameras of the catalogue."""
+        """Offer the cameras of the asset store."""
         return [CAMERA_CATEGORY]
 
     def build_extra_buttons(self):

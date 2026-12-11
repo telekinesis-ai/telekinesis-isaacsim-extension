@@ -11,7 +11,7 @@ the Telekinesis Isaac Sim Server running, run:
     python examples/ur10e_hande_teach_pick_place.py
 
 On the real robot (RUN_ON_REAL_ROBOT = True), Isaac Sim is not needed: copy each pose's
-telekinesis:pose:pose_in_base_frame from Isaac Sim's Property window into PICK_POSES and
+telekinesis:pose:active_tcp_pose_in_base_frame from Isaac Sim's Property window into PICK_POSES and
 PLACE_START_POSE, set ROBOT_IP, and run the same command.
 
 The objects are picked in the order of the pick poses, and each is placed at the place start
@@ -40,8 +40,8 @@ PLACE_START_POSE_NAME = "start_place_pose"
 ROBOT_IP = "192.168.1.100"
 GRIPPER_IP = "192.168.1.100"
 # The taught poses for the real robot, copied from each pose's
-# telekinesis:pose:pose_in_base_frame in Isaac Sim, in pick order. Left empty on purpose: the
-# script refuses to move the real robot until they are filled in.
+# telekinesis:pose:active_tcp_pose_in_base_frame in Isaac Sim, in pick order. Left empty on
+# purpose: the script refuses to move the real robot until they are filled in.
 PICK_POSES: list[list[float]] = [
     [0.0884, 0.4983, 0.1331, 180, 0, 0],
     [-0.0164, 0.4983, 0.1331, 180, 0, 0],
@@ -65,7 +65,7 @@ def get_real_robot_poses() -> tuple[list[list[float]], list[float]]:
     if not PICK_POSES or len(PLACE_START_POSE) != 6:
         raise SystemExit(
             "Fill in PICK_POSES and PLACE_START_POSE with the poses' "
-            "telekinesis:pose:pose_in_base_frame values from Isaac Sim first."
+            "telekinesis:pose:active_tcp_pose_in_base_frame values from Isaac Sim first."
         )
     return PICK_POSES, PLACE_START_POSE
 

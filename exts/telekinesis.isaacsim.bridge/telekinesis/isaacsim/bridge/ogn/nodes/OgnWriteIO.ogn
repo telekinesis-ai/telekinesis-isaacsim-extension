@@ -1,0 +1,91 @@
+{
+    "WriteIO": {
+        "version": 1,
+        "description": "Writes a value to the selected IO of a robot's control box.",
+        "language": "Python",
+        "categories": {
+            "Telekinesis": "Telekinesis"
+        },
+        "metadata": {
+            "uiName": "Write IO"
+        },
+        "inputs": {
+            "exec_in": {
+                "type": "execution",
+                "description": "Writes the IO when it executes",
+                "metadata": {
+                    "uiName": "Exec In"
+                }
+            },
+            "robot": {
+                "type": "target",
+                "description": "The robot's prim, the prim it was registered as an articulation for",
+                "metadata": {
+                    "uiName": "Robot"
+                }
+            },
+            "io": {
+                "type": "string",
+                "description": "Name of the robot's IO, such as DI0 or DO0; use an IO the robot's controller has",
+                "metadata": {
+                    "uiName": "IO"
+                },
+                "default": ""
+            },
+            "value_bool": {
+                "type": "bool",
+                "description": "The value to write if the IO holds boolean values",
+                "metadata": {
+                    "uiName": "Boolean"
+                },
+                "default": false
+            },
+            "value_int": {
+                "type": "int",
+                "description": "The value to write if the IO holds integer values",
+                "metadata": {
+                    "uiName": "Integer"
+                },
+                "default": 0
+            },
+            "value_float": {
+                "type": "float",
+                "description": "The value to write if the IO holds float values",
+                "metadata": {
+                    "uiName": "Float"
+                },
+                "default": 0.0
+            }
+        },
+        "outputs": {
+            "exec_out": {
+                "type": "execution",
+                "description": "Executes once the IO is written",
+                "metadata": {
+                    "uiName": "Exec Out"
+                }
+            },
+            "value_bool": {
+                "type": "bool",
+                "description": "The IO's value after the write if it holds boolean values",
+                "metadata": {
+                    "uiName": "Boolean"
+                }
+            },
+            "value_int": {
+                "type": "int",
+                "description": "The IO's value after the write if it holds integer values",
+                "metadata": {
+                    "uiName": "Integer"
+                }
+            },
+            "value_float": {
+                "type": "float",
+                "description": "The IO's value after the write if it holds float values",
+                "metadata": {
+                    "uiName": "Float"
+                }
+            }
+        }
+    }
+}

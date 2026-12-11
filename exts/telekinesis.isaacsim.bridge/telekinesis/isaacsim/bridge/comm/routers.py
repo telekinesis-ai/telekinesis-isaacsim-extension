@@ -425,7 +425,8 @@ async def assemble_robot(
 ):
     """Assemble a gripper onto this arm, either articulated (merged into the arm's
     articulation) or suction (bolted on, staying its own device). A no-op if this arm
-    and gripper are already assembled. An articulated gripper's colliders without a
+    and gripper are already assembled; 409 if this arm already has another gripper,
+    which must be deleted from the stage first. An articulated gripper's colliders without a
     physics material of their own get friction 1.0 with ``max`` combine.
     """
     return await articulation_service.assemble_robot(
@@ -484,7 +485,7 @@ async def read_robot_ios(
     ios: list[str] | None = Query(default=None),
     robot_io_service=Depends(get_robot_io_service),
 ):
-    """The current values of the given IOs (``?ios=digital_out_0&ios=...``), or of every IO,
+    """The current values of the given IOs (``?ios=DO0&ios=...``), or of every IO,
     as ``{"io", "value"}``."""
     return robot_io_service.read_ios(articulation_id, ios)
 

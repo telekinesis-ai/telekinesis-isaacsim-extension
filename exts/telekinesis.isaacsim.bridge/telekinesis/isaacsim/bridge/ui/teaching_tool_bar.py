@@ -16,9 +16,9 @@ from pxr import Sdf, Usd
 from ..comm.services.articulations import ROBOT_DEFAULT_TCP_ATTRIBUTE
 from ..comm.services.move_to import MotionCommand, MoveToService
 from ..comm.services.poses import (
+    POSE_ACTIVE_TCP_ATTRIBUTE,
     POSE_REACHABLE_ATTRIBUTE,
     POSE_ROBOT_RELATIONSHIP,
-    POSE_TCP_ATTRIBUTE,
     PoseService,
 )
 from . import add_asset_window
@@ -217,7 +217,7 @@ class TeachingToolBar:
         button and the settings button of ``pose_prim``'s row."""
         robot_targets = pose_prim.GetRelationship(POSE_ROBOT_RELATIONSHIP).GetTargets()
         robot_prim = pose_prim.GetStage().GetPrimAtPath(robot_targets[0]) if robot_targets else None
-        tcp_name = pose_prim.GetAttribute(POSE_TCP_ATTRIBUTE).Get()
+        tcp_name = pose_prim.GetAttribute(POSE_ACTIVE_TCP_ATTRIBUTE).Get()
         if not tcp_name:
             default_tcp = (
                 robot_prim.GetAttribute(ROBOT_DEFAULT_TCP_ATTRIBUTE).Get() if robot_prim else None

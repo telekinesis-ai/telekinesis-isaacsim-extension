@@ -49,18 +49,18 @@ from .device_registry import DeviceRegistry
 MOUNT_LINK_ATTRIBUTE = "telekinesis:mountLink"
 # Relationship on a robot's assembly Xform targeting the robot prim, so the assembly and
 # everything attached in it count as part of that robot. Authored by Add Robot, and by
-# create_articulation when it loads a catalogue robot into a parent that does not exist.
+# create_articulation when it loads an asset store robot into a parent that does not exist.
 ASSEMBLY_ROBOT_RELATIONSHIP = "telekinesis:assemblyRobot"
 # String attributes on a robot prim for the Telekinesis Isaac Sim Server: the id of the robot
 # loaded for it there, the Synapse class name it is loaded from, the name of the link that
-# class measures poses from, and the name of its default TCP frame. A catalogue robot gets its
+# class measures poses from, and the name of its default TCP frame. An asset store robot gets its
 # class name in lowercase and its default TCP when it is loaded; connecting it stores the id,
 # the exact class name, the base frame and the default TCP the server answers with.
 ROBOT_ID_ATTRIBUTE = "telekinesis:robot:id"
 ROBOT_CLASS_NAME_ATTRIBUTE = "telekinesis:robot:class_name"
 ROBOT_BASE_FRAME_ATTRIBUTE = "telekinesis:robot:base_frame"
 ROBOT_DEFAULT_TCP_ATTRIBUTE = "telekinesis:robot:default_tcp"
-# Catalogue category of robot arms.
+# Asset Store category of robot arms.
 ROBOT_CATEGORY = "robots/manipulators"
 
 
@@ -79,7 +79,7 @@ class ArticulationService(DeviceRegistry):
 
     ``assemble_robot`` accepts either kind of gripper, so this service composes the
     surface gripper registry (the way :class:`..services.prims.PrimService` composes
-    the stage service) to resolve a ``gripper_id`` that belongs to it. Catalogue assets
+    the stage service) to resolve a ``gripper_id`` that belongs to it. Asset Store assets
     a create names by ``asset_info`` are downloaded through the asset library service.
     """
 
@@ -182,10 +182,10 @@ class ArticulationService(DeviceRegistry):
         session may follow a timeline stop/replay, which invalidates the cached
         articulation handle.
 
-        ``asset_info`` (``{"category", "manufacturer", "model"}``) names a catalogue
+        ``asset_info`` (``{"category", "manufacturer", "model"}``) names an asset store
         asset to load when no prim is at ``prim_path``: it is downloaded into the
         cache once, then imported (a URDF) or referenced (a USD). A robot arm from
-        the catalogue whose parent prim does not exist yet, such as
+        the asset store whose parent prim does not exist yet, such as
         ``/World/cr10_assembly/cr10``, is loaded into an assembly Xform at that parent
         targeting the robot, as Add Robot builds it, so tools and meshes loaded into
         the assembly move and delete with the robot. At most one of
@@ -194,13 +194,13 @@ class ArticulationService(DeviceRegistry):
 
         ``mount_link`` names the link that ``assemble_robot`` and ``mount_prim`` attach
         to when they are given none. It is stored on the prim as
-        :data:`MOUNT_LINK_ATTRIBUTE`, replacing any stored before; without it, a
-        catalogue asset this request loads stores the catalogue's
+        :data:`MOUNT_LINK_ATTRIBUTE`, replacing any stored before; without it, an
+        asset store asset this request loads stores the asset store's
         ``simulation_mount_link``, when it has one, and any other prim is left as it is
-        (see :meth:`resolve_arm_mount_link`). A catalogue robot arm this request loads
+        (see :meth:`resolve_arm_mount_link`). An asset store robot arm this request loads
         also stores its Synapse class name, in lowercase, as
         :data:`ROBOT_CLASS_NAME_ATTRIBUTE`, the class the Telekinesis Isaac Sim Server
-        loads it as, and the catalogue's ``default_tcp`` as
+        loads it as, and the asset store's ``default_tcp`` as
         :data:`ROBOT_DEFAULT_TCP_ATTRIBUTE`, the frame Add TCP attaches TCPs to.
 
         A gripper merged onto an arm -- by ``assemble_robot`` or the Add Tool window,
@@ -232,11 +232,11 @@ class ArticulationService(DeviceRegistry):
         # concurrent callers for the same prim_path always land on the same Lock.
         lock = self._create_locks.setdefault(prim_path, asyncio.Lock())
         async with lock:
-            resolved, prim_source, catalogue_entry = await self._resolve_prim(
+            resolved, prim_source, asset_store_entry = await self._resolve_prim(
                 prim_path, urdf_path, usd_path, asset_info
             )
-            if catalogue_entry is not None and mount_link is None:
-                mount_link = catalogue_entry.get("simulation_mount_link")
+            if asset_store_entry is not None and mount_link is None:
+                mount_link = asset_store_entry.get("simulation_mount_link")
             # Before the bind: pinning recomposes the prim, which a bound handle does not survive.
             self._pin_asset_physics_variant(resolved)
 
@@ -271,17 +271,17 @@ class ArticulationService(DeviceRegistry):
                 self._stage().GetPrimAtPath(device.prim_path).CreateAttribute(
                     MOUNT_LINK_ATTRIBUTE, Sdf.ValueTypeNames.String
                 ).Set(mount_link)
-            if catalogue_entry is not None and asset_info["category"] == ROBOT_CATEGORY:
-                # Synapse names a robot class after its catalogue identifier without the
+            if asset_store_entry is not None and asset_info["category"] == ROBOT_CATEGORY:
+                # Synapse names a robot class after its asset store identifier without the
                 # separators (universal_robots/ur10e -> UniversalRobotsUR10E), and the server
                 # matches class names in any case.
                 self._stage().GetPrimAtPath(device.prim_path).CreateAttribute(
                     ROBOT_CLASS_NAME_ATTRIBUTE, Sdf.ValueTypeNames.String
-                ).Set(catalogue_entry["identifier"].replace("/", "").replace("_", ""))
-                if catalogue_entry.get("default_tcp"):
+                ).Set(asset_store_entry["identifier"].replace("/", "").replace("_", ""))
+                if asset_store_entry.get("default_tcp"):
                     self._stage().GetPrimAtPath(device.prim_path).CreateAttribute(
                         ROBOT_DEFAULT_TCP_ATTRIBUTE, Sdf.ValueTypeNames.String
-                    ).Set(catalogue_entry["default_tcp"])
+                    ).Set(asset_store_entry["default_tcp"])
             await self.rebind_stale_devices()
             return {
                 "articulation_id": articulation_id,
@@ -401,6 +401,26 @@ class ArticulationService(DeviceRegistry):
             for device in self._devices.values():
                 device.release_physics_handle()
         await self.rebind_stale_devices()
+
+    def assembled_gripper_id(self, arm_id):
+        """Return the id of the gripper assembled onto ``arm_id``, or ``None`` when it has none."""
+        record = self._assemblies.get(arm_id)
+        return None if record is None else record["gripper_id"]
+
+    def second_gripper_message(self, arm_id, gripper_id):
+        """Return why ``arm_id`` takes no second gripper while ``gripper_id`` is assembled on it."""
+        prim_path = None
+        if gripper_id in self._devices:
+            prim_path = self._devices[gripper_id].prim_path
+        else:
+            surface_gripper = self._surface_gripper_service.find_device(gripper_id)
+            if surface_gripper is not None:
+                prim_path = surface_gripper.prim_path
+        where = f" at {prim_path}" if prim_path else ""
+        return (
+            f"{arm_id} already has gripper {gripper_id}{where} attached, and a robot takes one "
+            "gripper. Delete that gripper from the stage first."
+        )
 
     def get_articulation(self, articulation_id):
         """Info for one registered articulation (id, prim, dof, state), or 404."""
@@ -772,6 +792,8 @@ class ArticulationService(DeviceRegistry):
         afterwards. An id from PUT /surface_grippers is a suction gripper and is
         *bolted on*, staying a device of its own with its own close/open routes.
         The two id spaces do not overlap, so the caller passes one field either way.
+        An arm takes one gripper: while one is assembled on it, assembling another
+        raises 409 (delete the first from the stage, which forgets its assembly).
 
         Assembly mutates USD and is not idempotent: running it twice on the same
         pair would build a second fixed joint (and, for an articulated gripper,
@@ -815,6 +837,14 @@ class ArticulationService(DeviceRegistry):
                     f"[bridge] {arm_id} + {gripper_id} already assembled; skipping re-assembly."
                 )
                 return self._assembly_info(arm_id, existing, already_assembled=True)
+            if existing is not None:
+                # One gripper per arm: assembling a second one would replace the record of
+                # the first, whose device could then never be rebound and would fail on
+                # every frame.
+                raise HTTPException(
+                    status_code=409,
+                    detail=self.second_gripper_message(arm_id, existing["gripper_id"]),
+                )
 
             if surface_gripper is not None:
                 record = await self._attach_surface_gripper(
@@ -1275,29 +1305,28 @@ class ArticulationService(DeviceRegistry):
     async def _resolve_prim(self, requested_prim_path, urdf_path, usd_path, asset_info):
         """Use the prim if it's already in the stage, else load it there from a file.
 
-        The file is ``urdf_path``, ``usd_path``, or the main file of the catalogue
+        The file is ``urdf_path``, ``usd_path``, or the main file of the asset store
         asset ``asset_info``, which is downloaded only when the prim is missing.
 
-        Returns ``(resolved_path, prim_source, catalogue_entry)``. ``prim_source``
+        Returns ``(resolved_path, prim_source, asset_store_entry)``. ``prim_source``
         reports which of the three actually happened -- ``"isaac_usd"`` if the prim
         was already in the stage (any ``urdf_path``/``usd_path``/``asset_info`` given
         had no effect), ``"imported_urdf"`` if it was imported from a URDF file just
         now, or ``"referenced_usd"`` if a USD asset was referenced onto it just now.
         Without this, a client that passes a source defensively (load if missing,
         reuse if not) has no way to tell which one actually happened.
-        ``catalogue_entry`` is the entry :meth:`AssetLibraryService.fetch_asset`
+        ``asset_store_entry`` is the entry :meth:`AssetLibraryService.fetch_asset`
         returned when ``asset_info`` was loaded, else ``None``.
 
-        A catalogue robot arm loaded into a parent that does not exist yet gets that
+        An asset store robot arm loaded into a parent that does not exist yet gets that
         parent as its assembly, as Add Robot builds it: an Xform defined before the
         load (so parking moves only the robot), targeting the robot through
         :data:`ASSEMBLY_ROBOT_RELATIONSHIP`, and removed again if the load fails.
 
         Raises:
             HTTPException: 400 if more than one source is given, or none while the
-                prim is missing; 404/502 from the catalogue download; 422 if loading
-                fails, or if ``asset_info`` names a robot arm and the prim already holds
-                a robot arm stored with a different class name.
+                prim is missing; 404/502 from the asset store download; 422 if loading
+                fails.
         """
         import omni.usd
         from pxr import Sdf, UsdGeom
@@ -1335,15 +1364,15 @@ class ArticulationService(DeviceRegistry):
                     "or asset_info was given to load it"
                 ),
             )
-        catalogue_entry = None
+        asset_store_entry = None
         if asset_info:
-            catalogue_entry = await self._asset_library_service.fetch_asset(
+            asset_store_entry = await self._asset_library_service.fetch_asset(
                 asset_info["category"], asset_info["manufacturer"], asset_info["model"]
             )
-            if pathlib.Path(catalogue_entry["local_path"]).suffix.lower() == ".urdf":
-                urdf_path = catalogue_entry["local_path"]
+            if pathlib.Path(asset_store_entry["local_path"]).suffix.lower() == ".urdf":
+                urdf_path = asset_store_entry["local_path"]
             else:
-                usd_path = catalogue_entry["local_path"]
+                usd_path = asset_store_entry["local_path"]
         assembly_path = Sdf.Path(requested_prim_path).GetParentPath()
         builds_assembly = (
             asset_info is not None
@@ -1368,4 +1397,4 @@ class ArticulationService(DeviceRegistry):
             stage.GetPrimAtPath(assembly_path).CreateRelationship(
                 ASSEMBLY_ROBOT_RELATIONSHIP
             ).SetTargets([resolved])
-        return resolved, prim_source, catalogue_entry
+        return resolved, prim_source, asset_store_entry

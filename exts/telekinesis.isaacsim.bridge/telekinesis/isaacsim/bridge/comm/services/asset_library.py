@@ -18,7 +18,7 @@ from fastapi import HTTPException
 
 from ...global_variables import ASSET_LIBRARY_URL
 
-# While ASSET_LIBRARY_URL is None, the catalogue is read from this file in the extension
+# While ASSET_LIBRARY_URL is None, the asset store is read from this file in the extension
 # folder, and bundles are downloaded from the host that serves them today.
 LOCAL_ASSET_INDEX_FILE = "telekinesis/isaacsim/bridge/assets/assets_index.json"
 LEGACY_BUNDLE_URL = "https://assets.telekinesis.ai"
@@ -37,9 +37,9 @@ LISTING_TIMEOUT_SECONDS = 10
 
 
 class AssetLibraryService:
-    """The Telekinesis asset catalogue and its local download cache.
+    """The Telekinesis asset store and its local download cache.
 
-    The catalogue is the layout of the asset bucket, which keeps one tree per
+    The asset store is the layout of the asset bucket, which keeps one tree per
     description format, ``usd/`` and ``urdf/``. A category such as
     ``"robots/manipulators"`` is a folder path below a format tree and is listed from
     both trees; each folder below it is a manufacturer, and each ``.zip`` in a
@@ -75,7 +75,7 @@ class AssetLibraryService:
         self._fetch_locks: dict[str, asyncio.Lock] = {}
 
     async def list_assets(self, category: str) -> list[dict]:
-        """Return the catalogue entries of ``category``, sorted by manufacturer and model.
+        """Return the asset store entries of ``category``, sorted by manufacturer and model.
 
         Raises:
             HTTPException: 404 if the category holds no assets; 502 if the bucket
@@ -103,7 +103,7 @@ class AssetLibraryService:
         return self._entries_by_category[category]
 
     async def fetch_asset(self, category: str, manufacturer: str | None, model: str) -> dict:
-        """Make the asset available locally and return its catalogue entry.
+        """Make the asset available locally and return its asset store entry.
 
         The bundle is downloaded and extracted on first use only. The returned entry
         gains ``local_path``: the absolute path of the bundle's main file in the cache
@@ -112,7 +112,7 @@ class AssetLibraryService:
         ``manufacturer`` is ``None`` for an entry listed without one.
 
         Raises:
-            HTTPException: 404 if the catalogue has no such category or asset; 502 if
+            HTTPException: 404 if the asset store has no such category or asset; 502 if
                 the download or extraction fails, or the bundle holds no main file.
         """
         import omni.client
@@ -178,7 +178,7 @@ class AssetLibraryService:
         return {**entry, "local_path": str(main_file)}
 
     async def _list_bucket_category(self, category: str) -> list[dict]:
-        """List ``<ASSET_LIBRARY_URL>/<category>/<manufacturer>/<model>.zip`` as catalogue entries.
+        """List ``<ASSET_LIBRARY_URL>/<category>/<manufacturer>/<model>.zip`` as entries.
 
         Raises:
             HTTPException: 502 if a listing fails or times out. A missing category
