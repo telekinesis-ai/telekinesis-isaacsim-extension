@@ -59,8 +59,11 @@ not remove them. `examples/scenes/pick_and_place_scene.py` writes `telekinesis:r
 
 Written on a pose (a `Mesh` ghost named `<tcp>_Pose` for a pose made from a right-clicked TCP,
 otherwise `<tool>_Pose`, or `<robot>_Pose` for a robot without a tool, in the `poses` Xform beside
-the robot; its origin is the TCP it places, for a From Tool pose the TCP named after the tool's
-own `tcp…` frame, or the `tool_base` TCP for a tool without one) by **Add
+the robot; its origin is the TCP it places, the `tool_base` TCP for a From Tool pose. When the
+tool has its own TCP frame, the first prim in stage order whose name starts with `tcp` (e.g.
+`tcp_gripper`), a `tool_base` ghost also carries a `xformOp:translate:pivot` op, undone by
+`!invert!xformOp:translate:pivot` at the end of its `xformOpOrder`, at that frame's position in the
+pose's frame, so Kit's gizmo stands on it; the pivot does not change the pose's transform) by **Add
 Pose ▸ From Tool** and **Add Pose ▸ From Joint Positions**, and on a frame pose (an `Xform` of red/green/blue axis arrows named `<tcp>_Pose`,
 or `<default TCP>_Pose` such as `tool0_Pose`, in the same `poses` Xform) by **Add Pose ▸ From
 TCP**; rewritten by `PoseService` whenever the pose moves.
@@ -69,7 +72,7 @@ TCP**; rewritten by `PoseService` whenever the pose moves.
 | Property | Type | Purpose |
 |---|---|---|
 | `telekinesis:pose:robot` | relationship to the robot prim | The robot whose TCP the pose places |
-| `telekinesis:pose:active_tcp` | `string` attribute | Name of the robot's TCP the pose places, written on every new pose: for From Tool the name of the tool's own `tcp…` frame (e.g. `tcp_gripper`), or `tool_base` for a tool without one, the right-clicked TCP for From Tool on a TCP, the picked TCP for From TCP, and the default TCP's name (e.g. `tool0`) for From Joint Positions and the default TCP in From TCP. Absent on poses taught before every pose stored it, which place the default TCP. The pose is solved for this TCP, and solved again when that TCP changes unless it is the default TCP; renaming or deleting the TCP makes its solves fail. Picking another TCP in the Property window's **Telekinesis Properties** section keeps the stored joints and moves the pose's origin to where that TCP is for them; a ghost's points are re-expressed in the moved origin's frame, so the ghost keeps its look and place. Named `telekinesis:pose:tcp` before 0.12.4; a pose storing the old name is renamed when the stage is opened |
+| `telekinesis:pose:active_tcp` | `string` attribute | Name of the robot's TCP the pose places, written on every new pose: `tool_base` for From Tool, the right-clicked TCP for From Tool on a TCP, the picked TCP for From TCP, and the default TCP's name (e.g. `tool0`) for From Joint Positions and the default TCP in From TCP. Absent on poses taught before every pose stored it, which place the default TCP. The pose is solved for this TCP, and solved again when that TCP changes unless it is the default TCP; renaming or deleting the TCP makes its solves fail. Picking another TCP in the Property window's **Telekinesis Properties** section keeps the stored joints and moves the pose's origin to where that TCP is for them; a ghost's points are re-expressed in the moved origin's frame, so the ghost keeps its look and place. Named `telekinesis:pose:tcp` before 0.12.4; a pose storing the old name is renamed when the stage is opened |
 | `telekinesis:pose:active_tcp_pose_in_base_frame` | `double[6]`: metres, then extrinsic XYZ Euler degrees | `[x, y, z, rx, ry, rz]` of the pose's active TCP in the robot's base frame, the `pose` `GET /teaching/poses` returns. Written on creation, on every move (including moves too small to solve again), and when the stage is opened wherever it is missing or differs, e.g. on poses taught before 0.12.0; not for a robot that stores no `telekinesis:robot:base_frame` yet. A mirror for reading: `GET /teaching/poses` still computes the pose from the prim's transform. Named `telekinesis:pose:pose_in_base_frame` before 0.12.4; a pose storing the old name is renamed when the stage is opened |
 | `telekinesis:pose:joint_names` | `string[]` | The robot's joint names, in the order of `joint_positions` |
 | `telekinesis:pose:joint_positions` | `double[]`, radians | The robot's inverse-kinematics solution for the pose; empty when unreachable |
@@ -88,10 +91,7 @@ Euler degrees, as Synapse's `add_tcp` takes it. **Add TCP** creates a visible TC
 places a hidden TCP named `tool_base` (its Xform has `visibility = invisible`) at the base
 of the tool it attaches, and moves it there when the robot already has one; **Add Pose ▸ From
 Tool** places it first when the robot has none, e.g. for a tool a program attached. Synapse's
-`attach_tool` adds a TCP of the same name at the tool mount it is given. For a tool with its own
-TCP frame, the first prim in stage order whose name starts with `tcp` (e.g. `tcp_gripper`),
-**Add Pose ▸ From Tool** instead places a hidden TCP named after that frame, with the same tags,
-under the default TCP, and moves it onto the frame each time; `attach_tool` does not add it. The bridge gives a robot's TCPs to the
+`attach_tool` adds a TCP of the same name at the tool mount it is given. The bridge gives a robot's TCPs to the
 Telekinesis Isaac Sim Server when the robot is loaded there, and again whenever a TCP is
 created, moved, renamed or deleted.
 

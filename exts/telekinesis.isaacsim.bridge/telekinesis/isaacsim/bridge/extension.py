@@ -21,6 +21,7 @@ extension by interacting solely with UIBuilder (see .ui_builder.py).
 """
 
 import asyncio
+import contextlib
 import gc
 
 import carb
@@ -40,6 +41,7 @@ from omni.kit.menu.utils import add_menu_items, remove_menu_items
 from omni.usd import StageEventType
 from pxr import Sdf, Usd, UsdGeom
 
+from .comm.isaacsim_server_client import IsaacSimServerError
 from .comm.server import BridgeServer
 from .comm.services.articulations import ASSEMBLY_ROBOT_RELATIONSHIP, ROBOT_CLASS_NAME_ATTRIBUTE
 from .comm.services.move_to import MoveToService
@@ -48,7 +50,10 @@ from .global_variables import BRIDGE_HOST, BRIDGE_PORT, EXTENSION_TITLE
 from .ui.add_asset_window import AddAssetWindow
 from .ui.add_camera_window import AddCameraWindow
 from .ui.add_mesh_window import AddMeshWindow
-from .ui.add_pose_from_joint_positions_window import AddPoseFromJointPositionsWindow
+from .ui.add_pose_from_joint_positions_window import (
+    SERVER_UNREACHABLE_WARNING,
+    AddPoseFromJointPositionsWindow,
+)
 from .ui.add_pose_from_tcp_window import AddPoseFromTcpWindow
 from .ui.add_robot_window import AddRobotWindow
 from .ui.add_tcp_window import AddTcpWindow
@@ -282,18 +287,18 @@ class Extension(omni.ext.IExt):
                                     {
                                         "name": "From Joint Positions",
                                         "show_fn": self._clicked_prim_is_robot_part,
-                                        "onclick_fn": lambda objects: (
-                                            self._add_pose_from_joint_positions_window.show(
-                                                self._clicked_prim_path(objects)
+                                        "onclick_fn": lambda objects: asyncio.ensure_future(
+                                            self._show_add_pose_window(
+                                                self._add_pose_from_joint_positions_window, objects
                                             )
                                         ),
                                     },
                                     {
                                         "name": "From TCP",
                                         "show_fn": self._clicked_prim_is_robot_part,
-                                        "onclick_fn": lambda objects: (
-                                            self._add_pose_from_tcp_window.show(
-                                                self._clicked_prim_path(objects)
+                                        "onclick_fn": lambda objects: asyncio.ensure_future(
+                                            self._show_add_pose_window(
+                                                self._add_pose_from_tcp_window, objects
                                             )
                                         ),
                                     },
@@ -467,13 +472,46 @@ class Extension(omni.ext.IExt):
         """
         window.show(self._clicked_prim_path(objects))
 
+    async def _server_answers_for_add_pose(self) -> bool:
+        """Return whether the Telekinesis Isaac Sim Server answers, which every Add Pose entry
+        needs; when it does not, e.g. because it is not running or the user disconnected,
+        notify a warning that stays until dismissed."""
+        server_client = self._bridge_server.isaacsim_server_client
+        # Only whether the server answers matters here; the client records it in connected.
+        with contextlib.suppress(IsaacSimServerError):
+            await server_client.list_robots()
+        if not server_client.connected:
+            notification_manager.post_notification(
+                f"Adding a pose failed: {SERVER_UNREACHABLE_WARNING}",
+                hide_after_timeout=False,
+                status=notification_manager.NotificationStatus.WARNING,
+                button_infos=[notification_manager.NotificationButtonInfo("OK", on_complete=None)],
+            )
+        return server_client.connected
+
+    async def _show_add_pose_window(
+        self, window: AddPoseFromJointPositionsWindow | AddPoseFromTcpWindow, objects: dict
+    ):
+        """Open ``window`` for the right-clicked robot once the Telekinesis Isaac Sim Server
+        answers; otherwise leave it closed and notify a warning.
+
+        Args:
+            window: The Add Pose From Joint Positions or Add Pose From TCP window.
+            objects: Kit context-menu payload, as for :meth:`_show_add_asset_window`.
+        """
+        if await self._server_answers_for_add_pose():
+            window.show(self._clicked_prim_path(objects))
+
     async def _create_pose_from_tool(self, objects: dict):
         """Create a pose from the tool of the right-clicked robot, select the new pose, and
-        notify the outcome, a failure as a warning that stays until dismissed.
+        notify the outcome, a failure as a warning that stays until dismissed. Nothing is
+        created while the Telekinesis Isaac Sim Server does not answer.
 
         Args:
             objects: Kit context-menu payload, as for :meth:`_show_add_asset_window`.
         """
+        if not await self._server_answers_for_add_pose():
+            return
         try:
             pose = await self._pose_service.create_pose_from_tool(self._clicked_prim_path(objects))
         except HTTPException as error:

@@ -1,5 +1,22 @@
 # Changelog
 ## [0.12.5] - Unreleased
+### Changed
+- Every **Add Pose** entry checks that the Telekinesis Isaac Sim Server answers first. While it
+  cannot be reached, or after **Disconnect**, choosing one shows a warning saying how to connect
+  and does nothing else: From Joint Positions and From TCP no longer open their windows.
+
+### Fixed
+- **Add Pose ▸ From Tool** teaches the robot's `tool_base` TCP again for every tool. On a tool with
+  its own TCP frame, a prim whose name starts with `tcp` such as `tcp_gripper`, it placed a hidden
+  TCP named after that frame and taught it instead. That frame now only places the ghost's gizmo:
+  a `xformOp:translate:pivot` op on the ghost, so it is moved and rotated about where the tool
+  works. **Convert to Tool Pose** places the gizmo the same way. Poses and TCPs taught by 0.12.3
+  and 0.12.4 are not changed; pick `tool_base` as the pose's `active_tcp` in the Property window
+  to make such a pose teach the tool base.
+- Teaching, selecting or solving a pose after the Telekinesis Isaac Sim Server restarted, or in a
+  stage saved during an earlier server run, no longer fails with "The Telekinesis Isaac Sim
+  Server no longer has this robot": a stored `telekinesis:robot:id` the server does not have is
+  replaced by loading the robot again, as Connect does.
 
 ## [0.12.4] - 2026-12-10
 ### Added

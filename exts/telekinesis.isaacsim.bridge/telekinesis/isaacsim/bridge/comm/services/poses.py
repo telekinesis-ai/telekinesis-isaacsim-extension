@@ -51,9 +51,11 @@ TCP_ROBOT_RELATIONSHIP = "telekinesis:tcp:robot"
 # attach_tool adds a TCP of the same name at the tool mount it is given, so a program on the real
 # robot reaches a taught pose with its own measured tool mount.
 TOOL_BASE_TCP_NAME = "tool_base"
-# Prefix of the name of a tool's own TCP frame, such as ``tcp_gripper``. Add Pose ▸ From Tool
-# teaches the first such prim of the tool, in stage order, instead of the tool's base.
+# Prefix of the name of a tool's own TCP frame, such as ``tcp_gripper``. A pose from the tool
+# stands its gizmo on the first such prim of the tool, in stage order.
 TOOL_TCP_FRAME_PREFIX = "tcp"
+# Suffix of the translate op Kit's default gizmo placement, Authored Pivot, stands the gizmo on.
+GIZMO_PIVOT_OP_SUFFIX = "pivot"
 
 # Name of the Xform beside the robot that holds its poses, and the suffix of a new
 # pose's name after its tool's: the default pose path is <tool parent>/poses/<tool>_Pose.
@@ -74,14 +76,14 @@ MIN_ROTATION_CHANGE = 0.01
 class PoseService:
     """Creates the poses a robot is taught, and solves them again when they are moved.
 
-    Add Pose ▸ From Tool creates a pose of the tool mounted on the robot, where the tool stands
-    now, shown as a ghost of the tool: a pose of the robot's TCP at the tool's own TCP frame, a
-    prim named ``tcp…`` such as ``tcp_gripper``, or of its ``tool_base`` TCP, the base of the
-    tool, when the tool has no such frame; Add Pose ▸ From Joint Positions creates one where
-    the robot's default TCP is when the robot stands at given joint positions, shown as a ghost
-    of the whole robot at those joints and its tool, if it has one; Add Pose ▸ From TCP creates
-    one where a TCP should go, given in the robot's base frame, shown as that TCP's frame. Every
-    pose stores the name of the TCP it places.
+    Add Pose ▸ From Tool creates a pose of the robot's ``tool_base`` TCP, the base of the tool
+    mounted on the robot, where the tool stands now, shown as a ghost of the tool whose gizmo
+    stands on the tool's own TCP frame, a prim named ``tcp…`` such as ``tcp_gripper``, when the
+    tool has one; Add Pose ▸ From Joint Positions creates one where the robot's default TCP is
+    when the robot stands at given joint positions, shown as a ghost of the whole robot at those
+    joints and its tool, if it has one; Add Pose ▸ From TCP creates one where a TCP should go,
+    given in the robot's base frame, shown as that TCP's frame. Every pose stores the name of
+    the TCP it places.
 
     A ghost pose is a single ``Mesh`` prim: the ghost's visible meshes merged into the frame of
     the TCP it places, so the pose's origin is where that TCP has to go for the real tool to
@@ -109,10 +111,8 @@ class PoseService:
     A robot can have TCPs besides its default TCP, created with :meth:`create_tcp`: Xforms under
     the default TCP frame, each placed at its offset from that frame. Attaching a tool with Add
     Tool places the hidden ``tool_base`` TCP at the tool's base with :meth:`place_tool_base_tcp`;
-    a robot has one tool, so attaching another moves it. Add Pose ▸ From Tool on a tool with its
-    own TCP frame places a hidden TCP named after that frame at it, and moves it there each time.
-    A pose made from a TCP, by right-clicking the TCP, places that TCP instead and is solved for
-    it.
+    a robot has one tool, so attaching another moves it. A pose made from a TCP, by
+    right-clicking the TCP, places that TCP instead and is solved for it.
 
     The robots are loaded on the Telekinesis Isaac Sim Server from the Synapse class name each
     robot prim stores, which Add Robot writes. A robot is loaded the first time one of its poses
@@ -472,48 +472,21 @@ class PoseService:
             raise HTTPException(
                 422, f"'{robot_prim_path}' has no tool. Attach one with Add Tool first."
             )
-        return await self._place_tcp_at(
-            stage,
-            robot_prim_path,
-            default_tcp_path,
-            TOOL_BASE_TCP_NAME,
-            omni.usd.get_world_transform_matrix(stage.GetPrimAtPath(tool_base_path)),
-        )
-
-    async def _place_tcp_at(
-        self,
-        stage: Usd.Stage,
-        robot_prim_path: str,
-        default_tcp_path: str,
-        tcp_name: str,
-        frame_world: Gf.Matrix4d,
-    ) -> str:
-        """Place the robot's TCP ``tcp_name`` at the world transform ``frame_world`` and return
-        its prim path.
-
-        The TCP is created hidden under the default TCP frame at ``default_tcp_path`` when the
-        robot at ``robot_prim_path`` has none of that name, and moved otherwise. While the
-        service follows the stage, a moved TCP is given to the server again and its poses are
-        solved again, as for any moved TCP.
-
-        Raises:
-            HTTPException: 422 if a TCP has to be created and the robot already has a prim named
-                ``tcp_name``.
-        """
-        tcp_path = self.robot_tcp_paths(robot_prim_path).get(tcp_name)
+        tool_base_world = omni.usd.get_world_transform_matrix(stage.GetPrimAtPath(tool_base_path))
+        tcp_path = self.robot_tcp_paths(robot_prim_path).get(TOOL_BASE_TCP_NAME)
         if tcp_path is None:
             offset = _pose_in_frame(
-                frame_world,
+                tool_base_world,
                 omni.usd.get_world_transform_matrix(stage.GetPrimAtPath(default_tcp_path)),
             )
             return await self.create_tcp(
                 robot_prim_path,
-                tcp_name,
+                TOOL_BASE_TCP_NAME,
                 models.Transformation(translation=offset[:3], rotation=offset[3:]),
             )
         tcp = UsdGeom.Xformable(stage.GetPrimAtPath(tcp_path))
         translation, rotation = robot_assembler.matrix_to_translation_rotation(
-            frame_world
+            tool_base_world
             * omni.usd.get_world_transform_matrix(tcp.GetPrim().GetParent()).GetInverse()
         )
         # The translate and rotateXYZ ops create_tcp authors, so the Property window keeps
@@ -523,59 +496,21 @@ class PoseService:
         tcp.AddRotateXYZOp().Set(Gf.Vec3f(*rotation))
         return tcp_path
 
-    async def _place_tool_tcp(self, robot_prim_path: str, tool_prim_path: str) -> tuple[str, str]:
-        """Place the TCP a pose from the tool places and return its ``(name, prim_path)``.
-
-        When the tool at ``tool_prim_path`` has a prim whose name starts with
-        :data:`TOOL_TCP_FRAME_PREFIX`, the first in stage order, the TCP is named after that
-        prim and placed at it, so it follows the tool's own frame even after another tool with a
-        frame of that name was attached. Otherwise it is the ``tool_base`` TCP, placed at the
-        tool's base when the robot has none and left where it is otherwise, so a corrected
-        ``tool_base`` keeps the taught tool placement.
-
-        Raises:
-            HTTPException: As :meth:`place_tool_base_tcp`; 422 also if the robot has a prim
-                named after the tool's frame that is not one of its TCPs.
-        """
-        stage = omni.usd.get_context().get_stage()
-        tool_frame = next(
-            (
-                prim
-                for prim in Usd.PrimRange(stage.GetPrimAtPath(tool_prim_path))
-                if prim.GetName().startswith(TOOL_TCP_FRAME_PREFIX)
-            ),
-            None,
-        )
-        if tool_frame is None:
-            tcp_path = self.robot_tcp_paths(robot_prim_path).get(
-                TOOL_BASE_TCP_NAME
-            ) or await self.place_tool_base_tcp(robot_prim_path)
-            return TOOL_BASE_TCP_NAME, tcp_path
-        _, default_tcp_path = await self.find_default_tcp(robot_prim_path)
-        tcp_path = await self._place_tcp_at(
-            stage,
-            robot_prim_path,
-            default_tcp_path,
-            tool_frame.GetName(),
-            omni.usd.get_world_transform_matrix(tool_frame),
-        )
-        return tool_frame.GetName(), tcp_path
-
     async def create_pose_from_tool(self, robot_part_prim_path: str) -> dict:
         """Create a pose from the tool mounted on a robot: a pose of the whole tool,
         where the tool stands now.
 
-        The robot must be added with Add Robot and carry a tool added with Add Tool. When the
-        tool has its own TCP frame, a prim whose name starts with ``tcp`` such as
-        ``tcp_gripper`` (the first in stage order when it has several), the pose places a
-        hidden TCP of the robot named after that frame, created or moved onto the frame first,
-        so the pose's origin is where the tool works. Otherwise it places the robot's
-        ``tool_base`` TCP, which is placed at the tool's base first when the robot has none,
-        e.g. because a program attached the tool. A pose made from a TCP of the robot places
-        that TCP instead. It is named after the tool, or after the TCP it was made from. The
-        robot's inverse kinematics for the pose is solved before the pose is written, so a
-        failure leaves no pose behind. It is seeded with the robot's current joints, so the
-        solution keeps the robot's current arm configuration.
+        The robot must be added with Add Robot and carry a tool added with Add Tool. The pose
+        places the robot's ``tool_base`` TCP, which is placed at the tool's base first when the
+        robot has none, e.g. because a program attached the tool; or the TCP
+        ``robot_part_prim_path`` is. When the tool has its own TCP frame, a prim whose name
+        starts with ``tcp`` such as ``tcp_gripper`` (the first in stage order when it has
+        several), the gizmo of a ``tool_base`` pose stands on that frame, so the pose is moved
+        and rotated about where the tool works; the pose still places ``tool_base``. It is named
+        after the tool, or after the TCP it was made from. The robot's inverse kinematics for
+        the pose is solved before the pose is written, so a failure leaves no pose behind. It is
+        seeded with the robot's current joints, so the solution keeps the robot's current arm
+        configuration.
 
         Args:
             robot_part_prim_path: Any prim of the robot, its assembly, or its tool; a TCP of the
@@ -587,8 +522,7 @@ class PoseService:
         Raises:
             HTTPException: 422 if the stage is not in metres, the prim is part of no robot, the
                 robot has no tool, the robot stores no class name or is no longer known to the
-                server, the robot does not match its class, the tool has no meshes, or the robot
-                has a prim named after the tool's TCP frame that is not one of its TCPs; 503 if
+                server, the robot does not match its class, or the tool has no meshes; 503 if
                 the server cannot be reached.
         """
         return await self._create_pose(robot_part_prim_path, None)
@@ -702,8 +636,9 @@ class PoseService:
         solution and reachability, so it is not solved again. Converting to the TCP the pose
         already places only changes its look. The ``tool_base`` TCP is placed at the tool's
         base first when the robot has none. A ghost is the robot's tool as it is mounted now,
-        tinted by the stored reachability; the whole-robot ghost of Add Pose ▸ From Joint
-        Positions is not made again. Anything else authored on or under the pose, such as its
+        tinted by the stored reachability, whose gizmo stands on the tool's own TCP frame for a
+        pose of ``tool_base``, as Add Pose ▸ From Tool makes it; the whole-robot ghost of Add
+        Pose ▸ From Joint Positions is not made again. Anything else authored on or under the pose, such as its
         visibility, is not kept. A failure leaves the pose unchanged.
 
         Args:
@@ -777,6 +712,8 @@ class PoseService:
         stage.RemovePrim(pose_prim_path)
         if ghost_mesh is not None:
             pose_prim = _define_ghost_pose(stage, pose_prim_path, ghost_mesh, pose_world)
+            if new_tcp_name == TOOL_BASE_TCP_NAME:
+                _stand_gizmo_on_tool_tcp_frame(stage, pose_prim, tool_prim_path, new_tcp_world)
         else:
             pose_prim = robot_assembler.define_tcp_marker(
                 stage,
@@ -876,20 +813,19 @@ class PoseService:
         stage = omni.usd.get_context().get_stage()
         _require_metres(stage)
         robot_prim_path, tool_prim_path = await self.find_robot_and_tool(robot_part_prim_path)
-        tcp_name, tcp_prim_path, clicked_tcp_name = None, None, None
+        tcp_name, tcp_prim_path = None, None
         if joints is None:
             if tool_prim_path is None:
                 raise HTTPException(
                     422, f"'{robot_prim_path}' has no tool. Attach one with Add Tool first."
                 )
-            clicked_tcp_name = find_tcp_name(
-                stage.GetPrimAtPath(robot_part_prim_path), robot_prim_path
-            )
-            tcp_name, tcp_prim_path = clicked_tcp_name, robot_part_prim_path
+            tcp_name = find_tcp_name(stage.GetPrimAtPath(robot_part_prim_path), robot_prim_path)
+            tcp_prim_path = robot_part_prim_path
             if tcp_name is None:
-                tcp_name, tcp_prim_path = await self._place_tool_tcp(
-                    robot_prim_path, tool_prim_path
-                )
+                tcp_name = TOOL_BASE_TCP_NAME
+                tcp_prim_path = self.robot_tcp_paths(robot_prim_path).get(
+                    TOOL_BASE_TCP_NAME
+                ) or await self.place_tool_base_tcp(robot_prim_path)
         robot_id = await self._connected_robot_id(stage, robot_prim_path)
         robot = await self._describe_robot(robot_id)
         if tcp_name is not None:
@@ -962,16 +898,18 @@ class PoseService:
             stage, robot_prim_path, POSES_GROUP_NAME
         )
         UsdGeom.Xform.Define(stage, poses_path)
-        # A pose of the tool's own TCP or base is named after the tool it shows.
+        # A pose of the tool base is named after the tool it shows.
         pose_name = (
-            clicked_tcp_name
-            if clicked_tcp_name not in (None, TOOL_BASE_TCP_NAME)
+            tcp_name
+            if tcp_name not in (None, TOOL_BASE_TCP_NAME)
             else Tf.MakeValidIdentifier(Sdf.Path(tool_prim_path or robot_prim_path).name)
         ) + POSE_NAME_SUFFIX
         pose_path = omni.usd.get_stage_next_free_path(stage, f"{poses_path}/{pose_name}", False)
         pose_prim = _define_ghost_pose(
             stage, pose_path, (points, face_vertex_counts, face_vertex_indices), pose_world
         )
+        if tcp_name == TOOL_BASE_TCP_NAME:
+            _stand_gizmo_on_tool_tcp_frame(stage, pose_prim, tool_prim_path, tcp_world)
         if joints is not None:
             pose_prim.CreateAttribute(
                 POSE_JOINT_POSITIONS_CHOSEN_ATTRIBUTE, Sdf.ValueTypeNames.Bool
@@ -1587,7 +1525,11 @@ class PoseService:
 
     async def _connected_robot_id(self, stage: Usd.Stage, robot_prim_path: str) -> str:
         """Return the server robot id stored on the robot prim, loading the robot on the server
-        first when it stores none.
+        first when it stores none or one the server does not have.
+
+        The id is saved with the stage, so it may name a robot of an earlier server run, e.g.
+        after the server restarted or when a saved stage is opened; the server is asked for its
+        robots each time, so such an id is replaced without the user pressing Connect.
 
         Raises:
             HTTPException: 422 if the robot stores no class name, or the server does not know it
@@ -1595,7 +1537,12 @@ class PoseService:
         """
         async with self._connect_lock:
             robot_id = stage.GetPrimAtPath(robot_prim_path).GetAttribute(ROBOT_ID_ATTRIBUTE).Get()
-            return robot_id or await self._load_robot_on_server(stage, robot_prim_path)
+            if robot_id:
+                for robot in await _call_server(self._server_client.list_robots()):
+                    self._robot_descriptions[robot["id"]] = robot
+                    if robot["id"] == robot_id:
+                        return robot_id
+            return await self._load_robot_on_server(stage, robot_prim_path)
 
     async def _load_robot_on_server(self, stage: Usd.Stage, robot_prim_path: str) -> str:
         """Load the robot at ``robot_prim_path`` on the server from its stored class name, store
@@ -1911,8 +1858,19 @@ def _place_pose(pose_prim: Usd.Prim, pose_world: Gf.Matrix4d):
     transform ops: translate, orient and scale ops on a ghost, as :func:`_define_ghost_pose`
     authors them, and translate and rotateXYZ ops on a frame pose, as
     ``robot_assembler.define_tcp_marker`` authors them, so the Property window keeps showing them
-    the same way."""
+    the same way. A gizmo pivot set with :func:`_set_gizmo_pivot` stays at its world point."""
     pose = UsdGeom.Xformable(pose_prim)
+    gizmo_world = None
+    pivot_op = next(
+        (
+            op
+            for op in pose.GetOrderedXformOps()
+            if op.GetOpName() == f"xformOp:translate:{GIZMO_PIVOT_OP_SUFFIX}"
+        ),
+        None,
+    )
+    if pivot_op is not None:
+        gizmo_world = omni.usd.get_world_transform_matrix(pose_prim).Transform(pivot_op.Get())
     local_transform = (
         pose_world * omni.usd.get_world_transform_matrix(pose_prim.GetParent()).GetInverse()
     )
@@ -1928,6 +1886,65 @@ def _place_pose(pose_prim: Usd.Prim, pose_world: Gf.Matrix4d):
         translation, rotation = robot_assembler.matrix_to_translation_rotation(local_transform)
         pose.AddTranslateOp().Set(Gf.Vec3d(*translation))
         pose.AddRotateXYZOp().Set(Gf.Vec3f(*rotation))
+    if gizmo_world is not None:
+        _set_gizmo_pivot(pose_prim, pose_world.GetInverse().Transform(gizmo_world))
+
+
+def _stand_gizmo_on_tool_tcp_frame(
+    stage: Usd.Stage, pose_prim: Usd.Prim, tool_prim_path: str, pose_frame_world: Gf.Matrix4d
+):
+    """Stand the gizmo of the new ghost pose ``pose_prim`` on the tool's own TCP frame.
+
+    The frame is the first prim under ``tool_prim_path``, in stage order, whose name starts with
+    :data:`TOOL_TCP_FRAME_PREFIX`; a tool without one leaves the gizmo on the pose's origin.
+    ``pose_frame_world`` is the world transform of the TCP the pose places, as the tool stands
+    now, so the gizmo lands where that frame is on the pose. The pose itself does not move.
+    """
+    tool_frame = next(
+        (
+            prim
+            for prim in Usd.PrimRange(stage.GetPrimAtPath(tool_prim_path))
+            if prim.GetName().startswith(TOOL_TCP_FRAME_PREFIX)
+        ),
+        None,
+    )
+    if tool_frame is not None:
+        _set_gizmo_pivot(
+            pose_prim,
+            pose_frame_world.GetInverse().Transform(
+                omni.usd.get_world_transform_matrix(tool_frame).ExtractTranslation()
+            ),
+        )
+
+
+def _set_gizmo_pivot(pose_prim: Usd.Prim, pivot: Gf.Vec3d):
+    """Stand Kit's move/rotate gizmo of ``pose_prim`` at ``pivot``, a point in the pose's own
+    frame, without moving the pose.
+
+    Kit's default gizmo placement, Authored Pivot, stands the gizmo on a translate op with the
+    suffix :data:`GIZMO_PIVOT_OP_SUFFIX` that the end of the op order undoes, and rotating with
+    the gizmo turns the pose about that point. Expects the ops :func:`_place_pose` authors,
+    translate first and no pivot yet; the translate op is corrected so the pose's transform
+    stays the same.
+    """
+    pose = UsdGeom.Xformable(pose_prim)
+    translate_op, *other_ops = pose.GetOrderedXformOps()
+    local_transform = pose.GetLocalTransformation()
+    # Gf composes row-vector first: the pivot undone, rotation and scale, the pivot, then the
+    # translation; this translation keeps the origin where local_transform puts it.
+    translate_op.Set(
+        local_transform.ExtractTranslation() - pivot + local_transform.TransformDir(pivot)
+    )
+    pivot_op = pose.AddTranslateOp(UsdGeom.XformOp.PrecisionDouble, GIZMO_PIVOT_OP_SUFFIX)
+    pivot_op.Set(Gf.Vec3d(pivot))
+    pose.SetXformOpOrder(
+        [
+            translate_op,
+            pivot_op,
+            *other_ops,
+            UsdGeom.XformOp(pivot_op.GetAttr(), isInverseOp=True),
+        ]
+    )
 
 
 def _set_ghost_look(stage: Usd.Stage, pose_prim: Usd.Prim, reachable: bool):
