@@ -17,6 +17,10 @@
   stage saved during an earlier server run, no longer fails with "The Telekinesis Isaac Sim
   Server no longer has this robot": a stored `telekinesis:robot:id` the server does not have is
   replaced by loading the robot again, as Connect does.
+- **Add Robot ▸ Auto-calculate Placement** no longer moves the robot along +X by its own width
+  on every press. The preview ghost counted as a robot already on the stage, so the robot was
+  parked clear of its own ghost. While an Add window shows a ghost, `GET /stage/motion-groups`
+  no longer lists it either.
 
 ## [0.12.4] - 2026-12-10
 ### Added
