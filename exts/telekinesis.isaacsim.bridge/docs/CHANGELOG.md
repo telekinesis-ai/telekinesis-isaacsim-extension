@@ -4,6 +4,11 @@
 - Every **Add Pose** entry checks that the Telekinesis Isaac Sim Server answers first. While it
   cannot be reached, or after **Disconnect**, choosing one shows a warning saying how to connect
   and does nothing else: From Joint Positions and From TCP no longer open their windows.
+- Typing on a dropdown of the **Add** windows (Source, Manufacturer or group, Model, and Add
+  Tool's Tool Type), its list open or closed, selects an entry as in a Windows dropdown: `u`
+  selects the next entry starting with U, e.g. Universal Robots, and keys typed within a second
+  of each other add up to a prefix, e.g. `ur1`. Selecting closes an open list, which opens next
+  scrolled to the selected entry.
 
 ### Fixed
 - **Add Pose ▸ From Tool** teaches the robot's `tool_base` TCP again for every tool. On a tool with
@@ -21,6 +26,10 @@
   on every press. The preview ghost counted as a robot already on the stage, so the robot was
   parked clear of its own ghost. While an Add window shows a ghost, `GET /stage/motion-groups`
   no longer lists it either.
+- The **Telekinesis Properties** section shows the robot of a pose (`robot`), of a TCP
+  (`tcp:robot`) and of an assembly (`assemblyRobot`) as a read-only path. It offered Kit's
+  relationship editor, and retargeting a pose there left its joints and TCP those of the old
+  robot, so Move to drove the new robot with them.
 
 ## [0.12.4] - 2026-12-10
 ### Added

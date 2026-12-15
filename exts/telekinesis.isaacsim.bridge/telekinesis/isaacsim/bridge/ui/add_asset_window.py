@@ -4,8 +4,12 @@
 import abc
 import asyncio
 import contextlib
+import string
+import time
 from pathlib import Path
 
+import carb.input
+import omni.kit.app
 import omni.usd
 from fastapi import HTTPException
 from isaacsim.gui.components import element_wrappers
@@ -46,6 +50,13 @@ BUTTON_ROW_GAP = 15
 ACCENT_COLOR = 0xFFFFD141
 HINT_BACKGROUND_COLOR = 0x33FFD141
 KEY_CAP_TEXT_COLOR = 0xFF1E1E1E
+# Seconds within which keys typed on a dropdown add up to one prefix, as in a Windows dropdown.
+TYPE_AHEAD_SECONDS = 1.0
+# Character of each key that types into a dropdown, by its carb key code.
+TYPE_AHEAD_CHARACTERS = {
+    int(getattr(carb.input.KeyboardInput, letter)): letter.lower()
+    for letter in string.ascii_uppercase
+} | {int(getattr(carb.input.KeyboardInput, f"KEY_{digit}")): digit for digit in string.digits}
 
 
 @contextlib.contextmanager
@@ -104,6 +115,46 @@ def deselect_all():
         selection.clear_selected_prim_paths()
 
 
+def enable_type_ahead(drop_down: element_wrappers.DropDown):
+    """Make letters and digits typed on ``drop_down``, its list open or closed, select an entry,
+    as in a Windows dropdown: the next entry starting with the letter, so repeating a letter
+    steps through its entries, e.g. ``u`` selects Universal Robots; keys typed within
+    :data:`TYPE_AHEAD_SECONDS` of each other add up to a prefix, e.g. ``ur1``. Case is ignored,
+    and a prefix no entry starts with changes nothing. Selecting calls the dropdown's
+    selection callback, as a click does, and closes the list, so that it opens next scrolled to
+    the selected entry."""
+    typed = ""
+    typed_at = 0.0
+
+    async def close_list():
+        # omni.ui can neither scroll an open list nor close it; a combo box hidden for a frame
+        # drops its list, and a list scrolls to the selected entry when it opens.
+        drop_down.combobox.visible = False
+        await omni.kit.app.get_app().next_update_async()
+        drop_down.combobox.visible = True
+
+    def on_key_pressed(key: int, _modifiers: int, pressed: bool):
+        nonlocal typed, typed_at
+        character = TYPE_AHEAD_CHARACTERS.get(int(key))
+        if not pressed or character is None:
+            return
+        now = time.monotonic()
+        typed = typed + character if now - typed_at < TYPE_AHEAD_SECONDS else character
+        typed_at = now
+        # A repeated letter steps on from the selection; a longer prefix may keep it.
+        prefix = character if typed == character * len(typed) else typed
+        items = drop_down.get_items()
+        start = drop_down.get_selection_index() + (1 if len(prefix) == 1 else 0)
+        for offset in range(len(items)):
+            index = (start + offset) % len(items)
+            if items[index].lower().startswith(prefix):
+                drop_down.set_selection_by_index(index)
+                asyncio.ensure_future(close_list())
+                return
+
+    drop_down.combobox.set_key_pressed_fn(on_key_pressed)
+
+
 class AddAssetWindow(abc.ABC):
     """A window that adds one asset from the Telekinesis asset library to the stage.
 
@@ -111,7 +162,8 @@ class AddAssetWindow(abc.ABC):
     covers. The group dropdown is labelled :attr:`GROUP_LABEL` and lists what
     :meth:`group_of_asset` returns, the manufacturer unless a subclass groups
     otherwise. Both read None whenever the window opens, and picking a group sets
-    Model back to None, so no model is loaded until one is picked. The prim the asset
+    Model back to None, so no model is loaded until one is picked. Typing on a dropdown
+    selects an entry, as :func:`enable_type_ahead` describes. The prim the asset
     is added at, the Attaching Prim, is the right-clicked prim and cannot be edited.
     While the window is open, a see-through ghost of the
     selected model shows where Add will put it and follows every change of the model
@@ -220,6 +272,7 @@ class AddAssetWindow(abc.ABC):
                 self._source_dropdown.set_items(
                     [ASSET_STORE_SOURCE_LABEL, FILE_SOURCE_LABEL], select_index=0
                 )
+                enable_type_ahead(self._source_dropdown)
             # Every row is a label of the property panel's label width and a field
             # filling the rest, so the fields line up on both edges.
             self._group_dropdown = element_wrappers.DropDown(
@@ -233,6 +286,8 @@ class AddAssetWindow(abc.ABC):
                 on_selection_fn=lambda _: self.update_ghost(),
                 add_flourish=False,
             )
+            enable_type_ahead(self._group_dropdown)
+            enable_type_ahead(self._model_dropdown)
             if self.FILE_EXTENSIONS:
                 # Shown instead of the group and Model dropdowns while Source is File.
                 self._file_row = ui.HStack(height=0, spacing=5, visible=False)

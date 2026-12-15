@@ -15,7 +15,7 @@ from ..comm.services.asset_library import AssetLibraryService
 from ..comm.services.poses import PoseService
 from ..comm.services.surface_grippers import SurfaceGripperService
 from ..core import robot_assembler
-from .add_asset_window import BUTTON_WIDTH, FILE_PATH_KEY, AddAssetWindow
+from .add_asset_window import BUTTON_WIDTH, FILE_PATH_KEY, AddAssetWindow, enable_type_ahead
 
 PARALLEL_GRIPPER_CATEGORY = "tools/parallel_grippers"
 SUCTION_GRIPPER_CATEGORY = "tools/suction_grippers"
@@ -104,6 +104,7 @@ class AddToolWindow(AddAssetWindow):
             add_flourish=False,
         )
         self._tool_type_dropdown.set_items(list(FILE_TOOL_TYPES), select_index=0)
+        enable_type_ahead(self._tool_type_dropdown)
 
     def file_category(self) -> str:
         """Return the category of the selected Tool Type, a parallel gripper until it is built."""
