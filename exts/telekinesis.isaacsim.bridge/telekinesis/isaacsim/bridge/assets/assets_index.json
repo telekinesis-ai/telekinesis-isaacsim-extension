@@ -992,6 +992,12 @@
     },
     {
       "manufacturer": "SCHUNK",
+      "model": "EGU 60",
+      "identifier": "schunk/schunkegu60",
+      "bundle": "urdf/tools/parallel_grippers/schunk/schunkegu60.zip"
+    },
+    {
+      "manufacturer": "SCHUNK",
       "model": "PZN-plus",
       "identifier": "schunk/schunkpznplus",
       "bundle": "urdf/tools/parallel_grippers/schunk/schunkpznplus.zip"
@@ -1009,6 +1015,20 @@
       "model": "piCOBOT Electric",
       "identifier": "piab/piabpicobotelectric",
       "bundle": "urdf/tools/suction_grippers/piab/piabpicobotelectric.zip"
+    }
+  ],
+  "usd/attachments": [
+    {
+      "manufacturer": null,
+      "model": "RealSense Tilted Mount",
+      "identifier": "RealSense_Tilted_Mount",
+      "bundle": "usd/attachments/RealSense_Tilted_Mount.zip"
+    },
+    {
+      "manufacturer": null,
+      "model": "realsense regular mount",
+      "identifier": "realsense_regular_mount.obj",
+      "bundle": "usd/attachments/realsense_regular_mount.obj"
     }
   ],
   "usd/cameras": [
@@ -1088,9 +1108,21 @@
     },
     {
       "manufacturer": null,
+      "model": "cardbox c2",
+      "identifier": "cardbox_c2",
+      "bundle": "usd/props/cardbox_c2.zip"
+    },
+    {
+      "manufacturer": null,
       "model": "multi pin circular connector",
       "identifier": "multi_pin_circular_connector.usdc",
       "bundle": "usd/props/multi_pin_circular_connector.usdc"
+    },
+    {
+      "manufacturer": null,
+      "model": "pallet",
+      "identifier": "pallet",
+      "bundle": "usd/props/pallet.zip"
     },
     {
       "manufacturer": null,
@@ -1107,12 +1139,66 @@
       "bundle": "usd/props/bins/five_bin_set_590x370x80mm.usd"
     }
   ],
+  "usd/props/calibration_boards": [
+    {
+      "manufacturer": null,
+      "model": "ZIVID CB01",
+      "identifier": "ZIVID_CB01.usd",
+      "bundle": "usd/props/calibration_boards/ZIVID_CB01.usd"
+    },
+    {
+      "manufacturer": null,
+      "model": "ZIVID CB02",
+      "identifier": "ZIVID_CB02.usd",
+      "bundle": "usd/props/calibration_boards/ZIVID_CB02.usd"
+    }
+  ],
   "usd/props/mounts": [
+    {
+      "manufacturer": null,
+      "model": "camera gantry",
+      "identifier": "camera_gantry.usd",
+      "bundle": "usd/props/mounts/camera_gantry.usd"
+    },
     {
       "manufacturer": null,
       "model": "table 1400x800x900mm",
       "identifier": "table_1400x800x900mm.usd",
       "bundle": "usd/props/mounts/table_1400x800x900mm.usd"
+    },
+    {
+      "manufacturer": null,
+      "model": "ur pedestal",
+      "identifier": "ur_pedestal.usd",
+      "bundle": "usd/props/mounts/ur_pedestal.usd"
+    }
+  ],
+  "usd/props/tables": [
+    {
+      "manufacturer": null,
+      "model": "table 1400x800x900mm",
+      "identifier": "table_1400x800x900mm.usd",
+      "bundle": "usd/props/tables/table_1400x800x900mm.usd"
+    },
+    {
+      "manufacturer": null,
+      "model": "telekinesis office vention table 1",
+      "identifier": "telekinesis_office_vention_table_1.usdz",
+      "bundle": "usd/props/tables/telekinesis_office_vention_table_1.usdz"
+    },
+    {
+      "manufacturer": null,
+      "model": "vention table",
+      "identifier": "vention_table.usd",
+      "bundle": "usd/props/tables/vention_table.usd"
+    }
+  ],
+  "usd/props/vention_parts": [
+    {
+      "manufacturer": null,
+      "model": "MO-GR-011-0090",
+      "identifier": "MO-GR-011-0090.usd",
+      "bundle": "usd/props/vention_parts/MO-GR-011-0090.usd"
     }
   ],
   "usd/robots/manipulators": [
@@ -2113,6 +2199,12 @@
       "model": "EGU 50",
       "identifier": "schunk/schunkegu50",
       "bundle": "usd/tools/parallel_grippers/schunk/schunkegu50.zip"
+    },
+    {
+      "manufacturer": "SCHUNK",
+      "model": "EGU 60",
+      "identifier": "schunk/schunkegu60",
+      "bundle": "usd/tools/parallel_grippers/schunk/schunkegu60.zip"
     },
     {
       "manufacturer": "SCHUNK",

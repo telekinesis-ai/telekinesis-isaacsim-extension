@@ -224,8 +224,9 @@ running at `http://127.0.0.1:6000`.
    and the server loads it as that class; no model has to be picked. The robot prim stores the
    id the server gave it as `telekinesis:robot:id`, and the link the class measures poses from
    as `telekinesis:robot:base_frame`. A robot that is not loaded yet is loaded the
-   first time a pose needs it, so Connect is only needed after the server restarted, since the
-   server keeps robots only while it runs.
+   first time a pose needs it. The server keeps robots only while it runs, so the id a saved
+   stage stores may be stale after the server restarted; a pose that needs the robot then loads
+   it again under a new id, without pressing Connect.
 2. **Add a pose.** Right-click the robot, any part of it, or its tool, and choose **Telekinesis
    Isaac Sim Bridge ▸ Add Pose ▸ From Tool**. The robot needs a tool attached with Add Tool. A
    ghost of the whole tool appears where the tool stands, as `<tool>_Pose` in a `poses` Xform
@@ -238,18 +239,20 @@ running at `http://127.0.0.1:6000`.
    corrected by the `transform` passed to `attach_tool`, not by teaching again.
 
    A tool with its own TCP frame, a prim whose name starts with `tcp` such as `tcp_gripper` on
-   the Defitech surface gripper, is taught at that frame instead: the pose places a hidden TCP of
-   the robot named after the frame (`tcp_gripper`), which From Tool creates under the default TCP
-   or moves onto the frame first, so the pose's origin and its gizmo are where the tool works.
-   When the tool has several such prims, the first in stage order is used. `attach_tool` does not
-   add this TCP, so a program on the real robot adds it with `add_tcp` before moving to the pose.
+   the Defitech surface gripper, still teaches `tool_base`; only the pose's gizmo stands on that
+   frame, so the ghost is moved and rotated about where the tool works. When the tool has
+   several such prims, the first in stage order is used.
+
+   Every **Add Pose** entry needs the Telekinesis Isaac Sim Server. While it cannot be reached,
+   or after **Disconnect**, choosing one only shows a warning saying how to connect: From Tool
+   creates nothing, and the From Joint Positions and From TCP windows do not open.
 
    To teach a pose by joint positions instead, choose **Add Pose ▸ From Joint Positions**. A
    window opens with a slider and a value field per joint (degrees, or metres for a prismatic
    joint), starting at the robot's current joints; a typed value outside the joint limits is
    clamped to the nearest limit. Changing a joint draws the robot and its tool see-through at
-   those joints. The joints and **Add** stay locked, with a notice saying how to connect, while
-   the Telekinesis Isaac Sim Server cannot be reached, and unlock once **Connect** reaches it.
+   those joints. Should the server stop answering while the window is open, the joints and
+   **Add** lock, with a notice saying how to connect, and unlock once **Connect** reaches it.
    **Add** creates a pose at the default TCP for those joints and stores them as its solution,
    whichever prim the window was opened on, so a change to the tool or a TCP never solves it
    again: run it with the stored `joint_positions`, as a joint move.

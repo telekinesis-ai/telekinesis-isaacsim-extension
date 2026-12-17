@@ -10,11 +10,12 @@ from omni.kit import notification_manager
 from omni.kit.property import usd as property_usd
 from pxr import Sdf, Usd, Vt
 
-from ..comm.services.articulations import ROBOT_DEFAULT_TCP_ATTRIBUTE
+from ..comm.services.articulations import ASSEMBLY_ROBOT_RELATIONSHIP, ROBOT_DEFAULT_TCP_ATTRIBUTE
 from ..comm.services.poses import (
     POSE_ACTIVE_TCP_ATTRIBUTE,
     POSE_ACTIVE_TCP_POSE_IN_BASE_FRAME_ATTRIBUTE,
     POSE_ROBOT_RELATIONSHIP,
+    TCP_ROBOT_RELATIONSHIP,
     PoseService,
 )
 
@@ -26,6 +27,13 @@ LEADING_PROPERTIES = [
     POSE_ACTIVE_TCP_ATTRIBUTE,
     POSE_ACTIVE_TCP_POSE_IN_BASE_FRAME_ATTRIBUTE,
 ]
+# Relationships tying a pose, a TCP or a robot's assembly to its robot, shown read-only:
+# retargeting one by hand would leave the joints, offsets and TCPs stored for the old robot.
+ROBOT_RELATIONSHIPS = (
+    POSE_ROBOT_RELATIONSHIP,
+    TCP_ROBOT_RELATIONSHIP,
+    ASSEMBLY_ROBOT_RELATIONSHIP,
+)
 # Decimals a floating-point array is shown with: the precision omni.ui's number fields default
 # to, which the Transform section shows, e.g. 0.59722.
 ARRAY_DECIMALS = 5
@@ -47,6 +55,15 @@ class ReadOnlyAttributeModel(property_usd.UsdAttributeModel):
         return super().get_value_as_string(elide_big_array)
 
 
+class ReadOnlyRelationshipModel(property_usd.RelationshipArrayModel):
+    """The targets of a relationship as text, their paths separated by commas, e.g.
+    ``/World/ur10e``."""
+
+    def get_value_as_string(self) -> str:
+        """Return the target paths separated by commas, or ``""`` when there is none."""
+        return ", ".join(str(path) for path in self.get_targets())
+
+
 def _format_rounded(value: float) -> str:
     """Return ``value`` with :data:`ARRAY_DECIMALS` decimals and trailing zeros dropped, keeping
     one decimal, e.g. ``0.59722`` or ``180.0``."""
@@ -60,7 +77,8 @@ class TelekinesisPropertiesWidget(property_usd.UsdPropertiesWidget):
     device.
 
     It lists those properties, editable as in Raw USD Properties, each labelled without the
-    ``telekinesis:`` prefix, e.g. ``pose:active_tcp``. On a pose, its robot, its
+    ``telekinesis:`` prefix, e.g. ``pose:active_tcp``. The robot a pose, a TCP or an assembly
+    belongs to is shown read-only, as are arrays. On a pose, its robot, its
     active TCP and the active TCP's pose in the robot's base frame come first, and the active
     TCP is a dropdown of the robot's default TCP and the TCPs it has, such as ``tool_base``
     once Add Tool placed it. Picking one keeps the robot's joints for the pose and moves the
@@ -110,8 +128,8 @@ class TelekinesisPropertiesWidget(property_usd.UsdPropertiesWidget):
         """Label each property without the ``telekinesis:`` prefix the whole section shares, and
         a pose's robot as ``robot``,
         put a pose's robot, active TCP and its pose first, build the active TCP as a dropdown,
-        and build every attribute Kit shows in a disabled field, those of a type it has no editor
-        for such as arrays, in a read-only one instead."""
+        and build in a read-only field the relationships to a robot and every attribute Kit
+        shows in a disabled field, those of a type it has no editor for such as arrays."""
         props = super()._customize_props_layout(props)
         props.sort(
             key=lambda prop: (
@@ -128,7 +146,7 @@ class TelekinesisPropertiesWidget(property_usd.UsdPropertiesWidget):
             )
             if prop.prop_name == POSE_ACTIVE_TCP_ATTRIBUTE:
                 prop.build_fn = self._build_active_tcp_dropdown
-            elif (
+            elif prop.prop_name in ROBOT_RELATIONSHIPS or (
                 prop.property_type is Usd.Attribute
                 and property_usd.UsdPropertiesWidgetBuilder.get_type_name(prop.metadata).type
                 not in property_usd.UsdPropertiesWidgetBuilder.widget_builder_table
@@ -145,19 +163,22 @@ class TelekinesisPropertiesWidget(property_usd.UsdPropertiesWidget):
         prim_paths: list[Sdf.Path],
         additional_label_kwargs: dict | None,
         additional_widget_kwargs: dict | None,
-    ) -> ReadOnlyAttributeModel:
-        """Build the label and read-only field of the attribute ``attr_name``, where Kit's
-        builder would show a disabled one, with the text selectable for copying and a
-        floating-point array rounded; called by the Property window with the arguments of its
-        property builders. Returns the field's model, which the section refreshes whenever the
-        attribute changes, e.g. while the pose is dragged."""
+    ) -> ReadOnlyAttributeModel | ReadOnlyRelationshipModel:
+        """Build the label and read-only field of the property ``attr_name``, with the text
+        selectable for copying: of an attribute Kit's builder would show disabled, with a
+        floating-point array rounded, or of a relationship, as its target paths. Called by the
+        Property window with the arguments of its property builders. Returns the field's model,
+        which the section refreshes whenever the property changes, e.g. while the pose is
+        dragged or when the robot is renamed."""
+        property_paths = [path.AppendProperty(attr_name) for path in prim_paths]
         with ui.HStack(spacing=4):
             property_usd.UsdPropertiesWidgetBuilder.create_label(
                 attr_name, metadata, additional_label_kwargs
             )
-            model = ReadOnlyAttributeModel(
-                stage, [path.AppendProperty(attr_name) for path in prim_paths], False, metadata
-            )
+            if property_type is Usd.Relationship:
+                model = ReadOnlyRelationshipModel(stage, property_paths, None)
+            else:
+                model = ReadOnlyAttributeModel(stage, property_paths, False, metadata)
             # Read-only rather than disabled, so the text can still be selected and copied.
             ui.StringField(
                 model=model,

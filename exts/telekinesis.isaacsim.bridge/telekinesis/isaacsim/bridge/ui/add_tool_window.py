@@ -15,7 +15,7 @@ from ..comm.services.asset_library import AssetLibraryService
 from ..comm.services.poses import PoseService
 from ..comm.services.surface_grippers import SurfaceGripperService
 from ..core import robot_assembler
-from .add_asset_window import BUTTON_WIDTH, FILE_PATH_KEY, AddAssetWindow
+from .add_asset_window import BUTTON_WIDTH, FILE_PATH_KEY, AddAssetWindow, enable_type_ahead
 
 PARALLEL_GRIPPER_CATEGORY = "tools/parallel_grippers"
 SUCTION_GRIPPER_CATEGORY = "tools/suction_grippers"
@@ -40,10 +40,10 @@ class AddToolWindow(AddAssetWindow):
     link at the entered offset, as ``assemble_robot`` does: a parallel gripper is
     merged into the robot's articulation, a suction gripper is bolted on and keeps its
     own id. Once assembled, the robot's hidden ``tool_base`` TCP is placed at the
-    gripper's base, the frame Add Pose ▸ From Tool teaches for a gripper without its own
-    ``tcp…`` frame. A robot takes one gripper: one that already has a gripper, or stores
-    no mount link, refuses the add before anything is loaded. Otherwise the gripper is
-    only loaded under the attaching prim. An assembly cannot be undone. The window's
+    gripper's base, the frame Add Pose ▸ From Tool teaches. A robot takes one gripper:
+    one that already has a gripper, or stores no mount link, refuses the add before
+    anything is loaded. Otherwise the gripper is only loaded under the attaching prim.
+    An assembly cannot be undone. The window's
     ghost shows the gripper on the mount link at the entered offset, following every
     edit of it, or at the attaching prim off a robot.
 
@@ -105,6 +105,7 @@ class AddToolWindow(AddAssetWindow):
             add_flourish=False,
         )
         self._tool_type_dropdown.set_items(list(FILE_TOOL_TYPES), select_index=0)
+        enable_type_ahead(self._tool_type_dropdown)
 
     def file_category(self) -> str:
         """Return the category of the selected Tool Type, a parallel gripper until it is built."""

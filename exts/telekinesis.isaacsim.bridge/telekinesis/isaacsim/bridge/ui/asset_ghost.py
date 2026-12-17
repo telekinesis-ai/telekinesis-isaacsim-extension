@@ -5,7 +5,7 @@ from pathlib import Path
 
 import omni.kit.app
 import omni.usd
-from pxr import Gf, PhysxSchema, Sdf, Usd, UsdGeom, UsdPhysics, UsdShade
+from pxr import Gf, Sdf, Tf, Usd, UsdGeom, UsdPhysics, UsdShade
 
 from ..core import asset_loader
 
@@ -190,7 +190,14 @@ class AssetGhost:
 
     @staticmethod
     def _switch_off_physics(asset: Usd.Prim):
-        """Disable every rigid body, collider, joint and articulation in ``asset``.
+        """Disable every rigid body, collider and joint in ``asset``, and remove its
+        articulation roots.
+
+        The articulation roots are removed rather than disabled because the bridge finds
+        robots by their articulation root: a disabled one would still make the ghost count
+        as a robot, so Add Robot would park the robot clear of its own ghost. Every applied
+        schema that brings the articulation root is removed, since a schema such as
+        ``NewtonArticulationRootAPI`` includes it and keeps it applied otherwise.
 
         Overrides cannot be authored on instance proxies, and a URDF import instances
         its colliders, so the subtree is un-instanced first; un-instancing a prim can
@@ -199,6 +206,10 @@ class AssetGhost:
         while instances := [prim for prim in Usd.PrimRange(asset) if prim.IsInstance()]:
             for instance in instances:
                 instance.SetInstanceable(False)
+        schema_registry = Usd.SchemaRegistry()
+        articulation_root_name = schema_registry.GetSchemaTypeName(
+            Tf.Type.Find(UsdPhysics.ArticulationRootAPI)
+        )
         for prim in Usd.PrimRange(asset):
             if prim.HasAPI(UsdPhysics.RigidBodyAPI):
                 UsdPhysics.RigidBodyAPI(prim).CreateRigidBodyEnabledAttr(False)
@@ -207,4 +218,7 @@ class AssetGhost:
             if prim.IsA(UsdPhysics.Joint):
                 UsdPhysics.Joint(prim).CreateJointEnabledAttr(False)
             if prim.HasAPI(UsdPhysics.ArticulationRootAPI):
-                PhysxSchema.PhysxArticulationAPI.Apply(prim).CreateArticulationEnabledAttr(False)
+                for schema_name in prim.GetAppliedSchemas():
+                    definition = schema_registry.FindAppliedAPIPrimDefinition(schema_name)
+                    if definition and articulation_root_name in definition.GetAppliedAPISchemas():
+                        prim.RemoveAppliedSchema(schema_name)

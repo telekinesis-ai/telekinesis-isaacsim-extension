@@ -1,4 +1,39 @@
 # Changelog
+## [0.12.5]
+### Changed
+- Every **Add Pose** entry checks that the Telekinesis Isaac Sim Server answers first. While it
+  cannot be reached, or after **Disconnect**, choosing one shows a warning saying how to connect
+  and does nothing else: From Joint Positions and From TCP no longer open their windows.
+- Typing on a dropdown of the **Add** windows (Source, Manufacturer or group, Model, and Add
+  Tool's Tool Type), its list open or closed, selects an entry as in a Windows dropdown: `u`
+  selects the next entry starting with U, e.g. Universal Robots, and keys typed within a second
+  of each other add up to a prefix, e.g. `ur1`. Selecting closes an open list, which opens next
+  scrolled to the selected entry.
+
+### Fixed
+- **Add Pose ▸ From Tool** teaches the robot's `tool_base` TCP again for every tool. On a tool with
+  its own TCP frame, a prim whose name starts with `tcp` such as `tcp_gripper`, it placed a hidden
+  TCP named after that frame and taught it instead. That frame now only places the ghost's gizmo:
+  a `xformOp:translate:pivot` op on the ghost, so it is moved and rotated about where the tool
+  works. **Convert to Tool Pose** places the gizmo the same way. Poses and TCPs taught by 0.12.3
+  and 0.12.4 are not changed; pick `tool_base` as the pose's `active_tcp` in the Property window
+  to make such a pose teach the tool base.
+- Teaching, selecting or solving a pose after the Telekinesis Isaac Sim Server restarted, or in a
+  stage saved during an earlier server run, no longer fails with "The Telekinesis Isaac Sim
+  Server no longer has this robot": a stored `telekinesis:robot:id` the server does not have is
+  replaced by loading the robot again, as Connect does.
+- **Add Robot ▸ Auto-calculate Placement** no longer moves the robot along +X by its own width
+  on every press. The preview ghost counted as a robot already on the stage, so the robot was
+  parked clear of its own ghost. While an Add window shows a ghost, `GET /stage/motion-groups`
+  no longer lists it either.
+- The **Telekinesis Properties** section shows the robot of a pose (`robot`), of a TCP
+  (`tcp:robot`) and of an assembly (`assemblyRobot`) as a read-only path. It offered Kit's
+  relationship editor, and retargeting a pose there left its joints and TCP those of the old
+  robot, so Move to drove the new robot with them.
+- **Add Mesh** lists the asset store's attachments again: the RealSense tilted and regular mounts.
+  The local `assets_index.json` had lost its `usd/attachments` category. It also gains the SCHUNK
+  EGU 60 gripper and the props, mounts, tables, calibration boards and Vention part it was missing.
+
 ## [0.12.4] - 2026-12-10
 ### Added
 - The **Read IO** and **Write IO** Action Graph nodes (`telekinesis.isaacsim.bridge.ReadIO` and
