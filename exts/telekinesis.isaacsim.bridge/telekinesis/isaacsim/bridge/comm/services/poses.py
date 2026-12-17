@@ -638,8 +638,8 @@ class PoseService:
         base first when the robot has none. A ghost is the robot's tool as it is mounted now,
         tinted by the stored reachability, whose gizmo stands on the tool's own TCP frame for a
         pose of ``tool_base``, as Add Pose ▸ From Tool makes it; the whole-robot ghost of Add
-        Pose ▸ From Joint Positions is not made again. Anything else authored on or under the pose, such as its
-        visibility, is not kept. A failure leaves the pose unchanged.
+        Pose ▸ From Joint Positions is not made again. Anything else authored on or under the pose,
+        such as its visibility, is not kept. A failure leaves the pose unchanged.
 
         Args:
             pose_prim_path: The pose prim.

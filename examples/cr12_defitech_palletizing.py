@@ -35,7 +35,12 @@ def main():
     # The robot base stands on its pedestal, 0.516 m above the world origin:
     #   world -> robot_base -> pick_<box_slot> / place_<box_slot>
     tree = tftree.TransformTree(root_name="world")
-    tree.add(source_name="world", target_name="robot_base", transform=[0, 0, 0.516, 0, 0, 0], rot_type="deg")
+    tree.add(
+        source_name="world",
+        target_name="robot_base",
+        transform=[0, 0, 0.516, 0, 0, 0],
+        rot_type="deg",
+    )
 
     # First pick and place poses of the suction TCP, taught in Isaac Sim.
     # Replace with your poses if you taught your own.
@@ -47,18 +52,22 @@ def main():
     box_spacing = [0.5232, 0.3419]
     box_height = 0.26
 
-    # Only the direction differs. The source pallet is emptied from its near row and the target pallet
-    # filled from its far row, so a carried box never passes over a box of its layer.
+    # Only the direction differs. The source pallet is emptied from its near row and the target
+    # pallet filled from its far row, so a carried box never passes over a box of its layer.
     source_pitch = [-box_spacing[0], -box_spacing[1]]  # next column in -x, next row in -y
     target_pitch = [box_spacing[0], -box_spacing[1]]  # next column in +x, next row in -y
 
     # The box slots: one layer of 2 x 2 boxes, three layers high, as offsets from the first box.
     # Both lists are in the order the boxes are moved: layer by layer, column by column.
     source_slots = tfpattern.stack_slots(
-        [tfpattern.generate_grid(columns=2, rows=2, pitch=source_pitch)], layers=3, layer_heights=box_height
+        [tfpattern.generate_grid(columns=2, rows=2, pitch=source_pitch)],
+        layers=3,
+        layer_heights=box_height,
     )
     target_slots = tfpattern.stack_slots(
-        [tfpattern.generate_grid(columns=2, rows=2, pitch=target_pitch)], layers=3, layer_heights=box_height
+        [tfpattern.generate_grid(columns=2, rows=2, pitch=target_pitch)],
+        layers=3,
+        layer_heights=box_height,
     )
 
     # One pick and one place frame per box slot <layer>_<column>_<row>.
@@ -102,12 +111,16 @@ def main():
         robot.connect(simulation_prim_path="/World/ur_pedestal/CR12_assembly/CR12")
         robot.visualize_rerun(
             recording_stream=recording,
-            transform_in_world=tree.lookup_transform(source_name="world", target_name="robot_base", rot_type="deg"),
+            transform_in_world=tree.lookup_transform(
+                source_name="world", target_name="robot_base", rot_type="deg"
+            ),
         )
 
         # =========================== Connect Gripper ================================
         # Replace with your gripper's prim path in the Stage tree.
-        gripper.connect(simulation_prim_path="/World/ur_pedestal/CR12_assembly/defitech_surface_gripper")
+        gripper.connect(
+            simulation_prim_path="/World/ur_pedestal/CR12_assembly/defitech_surface_gripper"
+        )
         # Turned 180° about the flange X axis, so the suction cups point along the tool Z axis.
         robot.attach_tool(tool=gripper, transform=[0, 0, 0, 180, 0, 0])
 
@@ -131,18 +144,23 @@ def main():
         robot.set_joint_positions(joint_positions=intermediate_joint_positions)
 
         for box_slot in box_slots:
-            pick = tree.lookup_transform(source_name="robot_base", target_name=f"pick_{box_slot}", rot_type="deg")
-            place = tree.lookup_transform(source_name="robot_base", target_name=f"place_{box_slot}", rot_type="deg")
+            pick = tree.lookup_transform(
+                source_name="robot_base", target_name=f"pick_{box_slot}", rot_type="deg"
+            )
+            place = tree.lookup_transform(
+                source_name="robot_base", target_name=f"place_{box_slot}", rot_type="deg"
+            )
 
-            # Pick: approach from 0.65 m above the robot base, high enough to clear the stack, move down,
-            # turn the suction on, lift.
+            # Pick: approach from 0.65 m above the robot base, high enough to clear the stack,
+            # move down, turn the suction on, lift.
             robot.pick(pick_pose=pick, approach_offset_z=0.65 - pick[2])
 
             # A straight line between the pallets would pass the robot base, so turn in joint space
             # through the intermediate joint positions.
             robot.set_joint_positions(joint_positions=intermediate_joint_positions)
 
-            # Place: approach from 0.65 m above the robot base, move down, turn the suction off, lift.
+            # Place: approach from 0.65 m above the robot base, move down, turn the suction off,
+            # lift.
             robot.place(place_pose=place, approach_offset_z=0.65 - place[2])
 
             # Back between the pallets, ready for the next box.
