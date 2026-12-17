@@ -125,5 +125,5 @@ jobs:
           sed -i "s/^version = \"$VERSION\"/version = \"$NEXT\"/" "$EXTENSION_TOML"
           sed -i "0,/^## \[/s//## [$NEXT] - Unreleased\n\n## [/" "$CHANGELOG"
           git add "$EXTENSION_TOML" "$CHANGELOG"
-          git commit -m "chore: bump version to $NEXT [skip ci]"
+          git commit -m "chore: bump version to $NEXT"
           git push origin develop
