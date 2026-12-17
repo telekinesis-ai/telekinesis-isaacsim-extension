@@ -1,4 +1,6 @@
 # Changelog
+## [0.12.6] - Unreleased
+
 ## [0.12.5]
 ### Changed
 - Every **Add Pose** entry checks that the Telekinesis Isaac Sim Server answers first. While it
