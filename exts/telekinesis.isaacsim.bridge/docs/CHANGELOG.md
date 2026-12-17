@@ -1,5 +1,5 @@
 # Changelog
-## [0.12.5] - Unreleased
+## [0.12.5]
 ### Changed
 - Every **Add Pose** entry checks that the Telekinesis Isaac Sim Server answers first. While it
   cannot be reached, or after **Disconnect**, choosing one shows a warning saying how to connect
