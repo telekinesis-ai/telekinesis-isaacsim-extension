@@ -30,6 +30,9 @@
   (`tcp:robot`) and of an assembly (`assemblyRobot`) as a read-only path. It offered Kit's
   relationship editor, and retargeting a pose there left its joints and TCP those of the old
   robot, so Move to drove the new robot with them.
+- **Add Mesh** lists the asset store's attachments again: the RealSense tilted and regular mounts.
+  The local `assets_index.json` had lost its `usd/attachments` category. It also gains the SCHUNK
+  EGU 60 gripper and the props, mounts, tables, calibration boards and Vention part it was missing.
 
 ## [0.12.4] - 2026-12-10
 ### Added
